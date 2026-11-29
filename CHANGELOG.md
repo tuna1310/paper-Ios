@@ -4,6 +4,13 @@ All notable changes to **Paper Territory (iOS)** are documented in this file.
 
 ## [Unreleased]
 
+### Added — Full Paper.io 2 Feature Parity (108 Skins & Trail Effects, Team Battles, Seasonal Events, Daily Login, Spin Wheel & Gem Revive)
+- **108 Procedural Skins & 10 Animated Trail Effects** (`SkinCatalog.swift`, `SkinCatalogPacks.swift`, `EntityVisualPool.swift`, `VisualBadgesView.swift`, `ShopView.swift`): Expanded catalog to **108 skins** across 4 categories — **24 Shapes**, **48 Country Flags**, **24 Cute Animals**, and **12 Seasonal Exclusives** — paired with 10 real-time SpriteKit trail effects (`Classic`, `Sparkle`, `Neon Glow`, `Rainbow`, `Flame`, `Frost`, `Confetti`, `Hearts`, `Lightning`, `Phantom`) and Shop category filters.
+- **Team Battles — Red vs Blue** (`GameEngine.swift`, `CollisionDetector.swift`, `BotAI.swift`, `BotNavigation.swift`, `HudOverlayView.swift`): 6v6 Red vs Blue mode with friendly-fire protection, cooperative team BotAI, live Blue vs Red territory tug-of-war HUD bar, 90-second timer, and 75% instant team victory.
+- **Seasonal Events — Halloween & Christmas** (`SeasonalEventSystem.swift`, `EventsView.swift`, `TerritoryTextureRenderer.swift`): Limited-time themed arenas (`Halloween Spookfest` Haunted Arena & `Christmas Winter Fest` Snowy Arena) with event points progression and 6 claimable exclusive skins.
+- **7-Day Daily Login Gift, Lucky Spin Wheel & Gem Revive** (`DailyLoginSystem.swift`, `DailyBonusView.swift`, `PlayerProfile.swift`, `PlayerProfileStore.swift`, `MatchEndOverlayView.swift`): Added 7-day login streak rewards, 1 free daily Lucky Spin Wheel (+ extra Gold spins), and once-per-match **15-Gem Revive** with 2.5s spawn shield.
+- **Tests:** Added `ModesAndBonusesTests.swift` and expanded `LocalizationTests.swift` covering all 108 skins, 10 trail effects, Team Battle friendly-fire & scoring, Gem Revive, Seasonal Events, Daily Login, and Spin Wheel.
+
 ### Added — Paper.io 2 Pure Native Upgrade (Ruleset, Economy, 10 Ranks, Daily Missions, 6x8 World Map, 4-Zone Shop & StoreKit 2)
 - **Updated Paper.io 2 Gameplay Rules:** Crossing your own active trail is now non-lethal (`Entity.swift`); players are only eliminated when outside their own territory and struck on their exposed trail (plus safe-home defender immunity in head-on collisions in `CollisionDetector.swift`).
 - **Dual Currencies & Match Rewards (`RankSystem.swift`):** Added Gold and Diamonds earned proportionally to territory percentage achieved in every match, plus kill, victory, first-country-clear, and rank multiplier bonuses.

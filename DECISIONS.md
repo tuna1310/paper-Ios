@@ -72,5 +72,11 @@ This log documents architectural choices, reconciled requirements, formulas, and
     3. **Gold Store:** Real-money Gold packs via `StoreKit` 2.
     4. **Diamond Store:** Real-money Diamond packs via `StoreKit` 2.
 
+## Decision 9: 108 Procedural Skins + Trail Effects, Red vs Blue Team Battles, Seasonal Arenas, Daily Login, Spin Wheel & Gem Revive
+- **108 Skins & 10 Trail Effects (`SkinCatalog.swift`, `SkinCatalogPacks.swift`, `EntityVisualPool.swift`):** Built 24 geometric shapes, 48 World Country Flags (derived procedurally from `WorldMapCatalog`), 24 cute animal avatars, and 12 seasonal skins with zero image asset bloat. Every skin binds to one of 10 zero-allocation SpriteKit ribbon effects modulated per trail segment inside `EntityVisualPool`.
+- **Team Battles (`GameEngine.swift`, `CollisionDetector.swift`, `BotAI.swift`):** Added Red vs Blue team allegiance (`TeamSide`) with ally trail/head-on immunity, cooperative bot target filtering, 90s timed tug-of-war scoring, and 75% combined territory win threshold.
+- **Seasonal Events (`SeasonalEventSystem.swift`, `TerritoryTextureRenderer.swift`):** Added `ArenaTheme` parameterization so `Halloween Spookfest` and `Christmas Winter Fest` render dedicated floor, dot, border, and backdrop palettes at 60/120 Hz while awarding event points toward 6 exclusive skins.
+- **Retention & Gems Loop (`DailyLoginSystem.swift`, `PlayerProfile.swift`, `MatchEndOverlayView.swift`):** Added 7-day daily login calendar, daily free Lucky Spin Wheel, and once-per-match 15-Gem Revive (`GameEngine.revivePlayer()` with 2.5s spawn shield), all persisted with backward-compatible `PlayerProfile` decoding.
+
 ## Performance Measurements Log
 - *Baseline (Simulator CI / Windows authoring environment):* Benchmarks for FloodFill, GridMap dirty updates, and 15-bot 10-second simulation runs are executed in `GameEngineTests` / `FloodFillTests` on `macos-latest` CI; physical iPhone 60/120 Hz frame-time telemetry (`FrameMetrics` via `CACurrentMediaTime()` + `os_signpost`) will be recorded here once profiled on hardware.
