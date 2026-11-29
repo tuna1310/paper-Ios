@@ -5,14 +5,20 @@ import SwiftUI
 struct HudOverlayView: View {
     let hudState: ArenaHUDState
     var rewardSummary: MatchRewardBreakdown?
+    var playerDiamonds: Int = 0
     let onTogglePause: () -> Void
     let onRestart: () -> Void
+    var onRevive: () -> Void = {}
     var onExitHome: () -> Void = {}
 
     var body: some View {
         ZStack {
             VStack(spacing: 10) {
-                topProgressBar
+                if let teamScore = hudState.teamScore {
+                    teamBattleTopBar(teamScore)
+                } else {
+                    topProgressBar
+                }
 
                 HStack(alignment: .top) {
                     leftActionCluster
@@ -42,6 +48,9 @@ struct HudOverlayView: View {
                     peakPercentage: hudState.peakPercentage,
                     kills: hudState.kills,
                     rewardSummary: rewardSummary,
+                    canRevive: hudState.canRevive,
+                    playerDiamonds: playerDiamonds,
+                    onRevive: onRevive,
                     onExitHome: onExitHome,
                     onRestart: onRestart
                 )
@@ -53,10 +62,58 @@ struct HudOverlayView: View {
                     peakPercentage: hudState.peakPercentage,
                     kills: hudState.kills,
                     rewardSummary: rewardSummary,
+                    canRevive: false,
+                    playerDiamonds: playerDiamonds,
+                    onRevive: onRevive,
                     onExitHome: onExitHome,
                     onRestart: onRestart
                 )
             }
+        }
+    }
+
+    private func teamBattleTopBar(_ score: TeamScoreSnapshot) -> some View {
+        let total = max(0.1, score.bluePercentage + score.redPercentage)
+        let blueRatio = CGFloat(min(0.92, max(0.08, score.bluePercentage / total)))
+        let seconds = hudState.remainingSeconds ?? 0
+
+        return VStack(spacing: 5) {
+            HStack {
+                Text("BLUE \(L10n.percentageText(score.bluePercentage))")
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color(hex: 0x25_63_EB)))
+
+                Spacer()
+
+                Text("\(seconds)s")
+                    .font(.system(size: 13, weight: .black, design: .rounded))
+                    .foregroundColor(Color(hex: 0x0F_17_2A))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color(hex: 0xFA_CC_15)))
+
+                Spacer()
+
+                Text("RED \(L10n.percentageText(score.redPercentage))")
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color(hex: 0xEF_44_44)))
+            }
+
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    Color(hex: 0x25_63_EB).frame(width: geo.size.width * blueRatio)
+                    Color(hex: 0xEF_44_44)
+                }
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Color.white, lineWidth: 2))
+            }
+            .frame(height: 12)
         }
     }
 

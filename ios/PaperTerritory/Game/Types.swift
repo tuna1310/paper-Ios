@@ -151,6 +151,7 @@ enum DeathReason: Equatable, Sendable {
     case headOnLoss(killerName: String)
     case headOnMutual
     case starvation
+    case teamDefeat
 
     var localizedDescription: String {
         switch self {
@@ -166,6 +167,8 @@ enum DeathReason: Equatable, Sendable {
             return L10n.endHeadOnMutual
         case .starvation:
             return L10n.endStarvation
+        case .teamDefeat:
+            return "The rival team controlled more territory!"
         }
     }
 }
@@ -197,11 +200,109 @@ struct CaptureResult: Equatable, Sendable {
     }
 }
 
-/// Optional match customization for skin palette and World Conquest stage targets.
+/// Team allegiance for Red vs Blue Team Battles.
+enum TeamSide: String, Codable, CaseIterable, Identifiable, Sendable {
+    case blue
+    case red
+
+    var id: String {
+        rawValue
+    }
+
+    var displayName: String {
+        self == .blue ? "Blue Team" : "Red Team"
+    }
+
+    var primaryHex: UInt32 {
+        self == .blue ? 0x25_63_EB : 0xEF_44_44
+    }
+
+    var palettes: [EntityPalette] {
+        if self == .blue {
+            return [
+                EntityPalette(baseHex: 0x25_63_EB, darkHex: 0x1D_4E_D8, trailHex: 0x93_C5_FD),
+                EntityPalette(baseHex: 0x0E_A5_E9, darkHex: 0x03_69_A1, trailHex: 0x7D_D3_FC),
+                EntityPalette(baseHex: 0x3B_82_F6, darkHex: 0x1E_40_AF, trailHex: 0xBF_DB_FE),
+                EntityPalette(baseHex: 0x06_B6_D4, darkHex: 0x0E_74_90, trailHex: 0x67_E8_F9)
+            ]
+        }
+        return [
+            EntityPalette(baseHex: 0xEF_44_44, darkHex: 0xB9_1C_1C, trailHex: 0xFC_A5_A5),
+            EntityPalette(baseHex: 0xF9_73_16, darkHex: 0xC2_41_0C, trailHex: 0xFD_BA_74),
+            EntityPalette(baseHex: 0xE1_1D_48, darkHex: 0x9F_12_39, trailHex: 0xFD_A4_AF),
+            EntityPalette(baseHex: 0xDC_26_26, darkHex: 0x7F_1D_1D, trailHex: 0xF8_71_71)
+        ]
+    }
+}
+
+/// Visual arena floor, grid dot, border, and backdrop palette supporting Classic & Seasonal Event maps.
+struct ArenaTheme: Equatable, Sendable {
+    let floorHex: UInt32
+    let gridDotHex: UInt32
+    let borderHex: UInt32
+    let outerBgHex: UInt32
+
+    static let classic = ArenaTheme(
+        floorHex: GameConfig.arenaFloorHex,
+        gridDotHex: GameConfig.arenaGridDotHex,
+        borderHex: GameConfig.arenaBorderHex,
+        outerBgHex: GameConfig.arenaOuterBgHex
+    )
+
+    static let teamBattle = ArenaTheme(
+        floorHex: 0xF1_F5_F9,
+        gridDotHex: 0xCB_D5_E1,
+        borderHex: 0x3B_82_F6,
+        outerBgHex: 0x1E_29_3B
+    )
+
+    static let halloween = ArenaTheme(
+        floorHex: 0x26_16_3B,
+        gridDotHex: 0x45_2A_6B,
+        borderHex: 0xF9_73_16,
+        outerBgHex: 0x14_0A_24
+    )
+
+    static let christmas = ArenaTheme(
+        floorHex: 0xE6_F4_FF,
+        gridDotHex: 0xB8_DC_F8,
+        borderHex: 0xDC_26_26,
+        outerBgHex: 0x1E_3A_5F
+    )
+}
+
+/// Active match mode selection: Classic Arena, World Country stage, Red vs Blue Team Battle, or Seasonal Event.
+enum MatchKind: Equatable, Sendable {
+    case classic
+    case worldCountry(stageId: String)
+    case teamBattle(playerTeam: TeamSide)
+    case seasonalEvent(eventId: String)
+}
+
+/// Live combined territory percentages for Red vs Blue Team Battles.
+struct TeamScoreSnapshot: Equatable, Sendable {
+    let bluePercentage: Double
+    let redPercentage: Double
+    let playerTeam: TeamSide
+
+    var playerPercentage: Double {
+        playerTeam == .blue ? bluePercentage : redPercentage
+    }
+
+    var rivalPercentage: Double {
+        playerTeam == .blue ? redPercentage : bluePercentage
+    }
+}
+
+/// Optional match customization for skin palette, trail effects, arena theme, and game mode rules.
 struct MatchModeConfig: Equatable, Sendable {
     var playerPalette: EntityPalette
     var victoryPercentage: Double
     var countryStageId: String?
+    var matchKind: MatchKind = .classic
+    var trailEffect: TrailEffect = .classic
+    var arenaTheme: ArenaTheme = .classic
+    var timeLimitSeconds: Double?
 
     static let classic = MatchModeConfig(
         playerPalette: SkinPalette.playerDefault,
@@ -219,4 +320,6 @@ struct MatchOutcomeSnapshot: Equatable, Sendable {
     let isVictory: Bool
     let finalRank: Int
     let countryStageId: String?
+    var seasonalEventId: String?
+    var teamWon: Bool?
 }

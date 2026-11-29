@@ -9,6 +9,9 @@ struct MatchEndOverlayView: View {
     let peakPercentage: Double
     let kills: Int
     let rewardSummary: MatchRewardBreakdown?
+    var canRevive: Bool = false
+    var playerDiamonds: Int = 0
+    var onRevive: () -> Void = {}
     let onExitHome: () -> Void
     let onRestart: () -> Void
 
@@ -30,6 +33,24 @@ struct MatchEndOverlayView: View {
 
             if let rewards = rewardSummary {
                 matchRewardsBlock(rewards)
+            }
+
+            if !isVictory && canRevive {
+                let enoughGems = playerDiamonds >= GameConfig.reviveDiamondCost
+                Button(action: onRevive) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "diamond.fill")
+                            .font(.system(size: 14, weight: .bold))
+                        Text("Revive (\(GameConfig.reviveDiamondCost) Gems)")
+                            .font(.system(size: 15, weight: .black, design: .rounded))
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background(Capsule().fill(enoughGems ? Color(hex: 0x02_84_C7) : Color.gray.opacity(0.45)))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
+                }
+                .disabled(!enoughGems)
             }
 
             HStack(spacing: 12) {

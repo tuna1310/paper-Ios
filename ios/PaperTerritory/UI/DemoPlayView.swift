@@ -2,6 +2,14 @@ import SpriteKit
 import SwiftUI
 import UIKit
 
+/// Launch configuration selecting Classic Arena, World Conquest stage, Team Battle, or Seasonal Event.
+enum MatchLaunchRequest: Equatable {
+    case classic
+    case worldCountry(CountryStage)
+    case teamBattle(playerTeam: TeamSide)
+    case seasonalEvent(SeasonalEvent)
+}
+
 /// Coordinator holding the single `GameEngine` and `ArenaScene` across SwiftUI redraws.
 @MainActor
 final class ArenaCoordinator: ObservableObject {
@@ -12,33 +20,26 @@ final class ArenaCoordinator: ObservableObject {
 
     private weak var profileStore: PlayerProfileStore?
 
-    init(profileStore: PlayerProfileStore? = nil, countryStage: CountryStage? = nil) {
+    var playerDiamonds: Int {
+        profileStore?.profile.diamonds ?? 0
+    }
+
+    init(profileStore: PlayerProfileStore? = nil, launch: MatchLaunchRequest = .classic) {
         self.profileStore = profileStore
 
         let baseSettings = profileStore?.profile.settings ?? .default
-        var matchSettings = baseSettings
-        if let stage = countryStage {
-            matchSettings.botDifficulty = stage.difficulty
-        }
-
-        let palette = profileStore?.equippedSkin.palette ?? SkinPalette.playerDefault
-        let gridSize = countryStage != nil ? GameConfig.worldStageArenaSize : GameConfig.gridSize
-        let targetPct = countryStage?.targetPercentage ?? GameConfig.victoryPercentage
-        let modeConfig = MatchModeConfig(
-            playerPalette: palette,
-            victoryPercentage: targetPct,
-            countryStageId: countryStage?.id
-        )
+        let skin = profileStore?.equippedSkin ?? SkinCatalog.all[0]
+        let setup = Self.buildSetup(launch: launch, baseSettings: baseSettings, skin: skin)
 
         let seed = UInt64(Date().timeIntervalSince1970 * 1_000) ^ 0x5041_5045_5232
         let engine = GameEngine(
-            gridWidth: gridSize,
-            gridHeight: gridSize,
-            settings: matchSettings,
+            gridWidth: setup.gridSize,
+            gridHeight: setup.gridSize,
+            settings: setup.settings,
             seed: seed,
-            modeConfig: modeConfig
+            modeConfig: setup.modeConfig
         )
-        let scene = ArenaScene(engine: engine, stageTitle: countryStage?.name)
+        let scene = ArenaScene(engine: engine, stageTitle: setup.stageTitle)
         self.engine = engine
         self.scene = scene
 
@@ -63,6 +64,94 @@ final class ArenaCoordinator: ObservableObject {
         matchRewards = nil
         scene.restartMatch()
     }
+
+    func reviveWithDiamonds() {
+        guard hudState.canRevive, let store = profileStore, store.spendDiamondsForRevive() else {
+            return
+        }
+        matchRewards = nil
+        scene.revivePlayer()
+    }
+
+    private struct LaunchSetup {
+        let gridSize: Int
+        let settings: MatchSettings
+        let modeConfig: MatchModeConfig
+        let stageTitle: String?
+    }
+
+    private static func buildSetup(
+        launch: MatchLaunchRequest,
+        baseSettings: MatchSettings,
+        skin: SkinDefinition
+    ) -> LaunchSetup {
+        var settings = baseSettings
+        switch launch {
+        case .classic:
+            let config = MatchModeConfig(
+                playerPalette: skin.palette,
+                victoryPercentage: GameConfig.victoryPercentage,
+                countryStageId: nil,
+                matchKind: .classic,
+                trailEffect: skin.trailEffect,
+                arenaTheme: .classic,
+                timeLimitSeconds: nil
+            )
+            return LaunchSetup(gridSize: GameConfig.gridSize, settings: settings, modeConfig: config, stageTitle: nil)
+
+        case let .worldCountry(stage):
+            settings.botDifficulty = stage.difficulty
+            let config = MatchModeConfig(
+                playerPalette: skin.palette,
+                victoryPercentage: stage.targetPercentage,
+                countryStageId: stage.id,
+                matchKind: .worldCountry(stageId: stage.id),
+                trailEffect: skin.trailEffect,
+                arenaTheme: .classic,
+                timeLimitSeconds: nil
+            )
+            return LaunchSetup(
+                gridSize: GameConfig.worldStageArenaSize,
+                settings: settings,
+                modeConfig: config,
+                stageTitle: stage.name
+            )
+
+        case let .teamBattle(playerTeam):
+            let config = MatchModeConfig(
+                playerPalette: playerTeam.palettes[0],
+                victoryPercentage: GameConfig.teamBattleVictoryPercentage,
+                countryStageId: nil,
+                matchKind: .teamBattle(playerTeam: playerTeam),
+                trailEffect: skin.trailEffect,
+                arenaTheme: .teamBattle,
+                timeLimitSeconds: GameConfig.teamBattleDurationSeconds
+            )
+            return LaunchSetup(
+                gridSize: GameConfig.teamBattleArenaSize,
+                settings: settings,
+                modeConfig: config,
+                stageTitle: "\(playerTeam.displayName) Battle"
+            )
+
+        case let .seasonalEvent(event):
+            let config = MatchModeConfig(
+                playerPalette: skin.palette,
+                victoryPercentage: event.targetPercentage,
+                countryStageId: nil,
+                matchKind: .seasonalEvent(eventId: event.id),
+                trailEffect: skin.trailEffect,
+                arenaTheme: event.arenaTheme,
+                timeLimitSeconds: nil
+            )
+            return LaunchSetup(
+                gridSize: GameConfig.seasonalArenaSize,
+                settings: settings,
+                modeConfig: config,
+                stageTitle: event.title
+            )
+        }
+    }
 }
 
 /// Playable arena view embedding SpriteKit `ArenaScene` and SwiftUI `HudOverlayView`.
@@ -73,11 +162,11 @@ struct DemoPlayView: View {
     @MainActor
     init(
         profileStore: PlayerProfileStore? = nil,
-        countryStage: CountryStage? = nil,
+        launch: MatchLaunchRequest = .classic,
         onExitHome: @escaping () -> Void = {}
     ) {
         _coordinator = StateObject(
-            wrappedValue: ArenaCoordinator(profileStore: profileStore, countryStage: countryStage)
+            wrappedValue: ArenaCoordinator(profileStore: profileStore, launch: launch)
         )
         self.onExitHome = onExitHome
     }
@@ -90,8 +179,10 @@ struct DemoPlayView: View {
             HudOverlayView(
                 hudState: coordinator.hudState,
                 rewardSummary: coordinator.matchRewards,
+                playerDiamonds: coordinator.playerDiamonds,
                 onTogglePause: { coordinator.togglePause() },
                 onRestart: { coordinator.restartMatch() },
+                onRevive: { coordinator.reviveWithDiamonds() },
                 onExitHome: onExitHome
             )
         }

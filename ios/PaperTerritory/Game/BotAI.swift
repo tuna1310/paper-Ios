@@ -154,7 +154,7 @@ final class BotAI {
     }
 
     private func isThreatened(bot: Entity, cell: GridPoint, radius: Int, all: [Entity]) -> Bool {
-        for other in all where other.id != bot.id && other.isAlive {
+        for other in all where other.id != bot.id && other.isAlive && !bot.isTeammate(of: other) {
             if abs(other.cellX - cell.gx) + abs(other.cellY - cell.gy) <= radius {
                 return true
             }
@@ -282,6 +282,9 @@ final class BotAI {
         var score = 0
         let botCells = context.grid.countCells(for: context.bot.id)
         for other in context.allEntities where other.id != context.bot.id && other.isAlive {
+            if context.bot.isTeammate(of: other) {
+                continue
+            }
             if other.trail.contains(gx: nextCell.gx, gy: nextCell.gy) {
                 score += other.isBot ? 600 : 1_100
             }

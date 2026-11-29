@@ -2,12 +2,11 @@ import Foundation
 
 /// Handles safe empty-area bot respawning outside alive entities' clearance zones.
 enum BotSpawner {
-    static func respawn(
-        _ bot: Entity,
+    static func findSafeSpawnPoint(
         allEntities: [Entity],
         grid: GridMap,
         rng: inout SeededRandomGenerator
-    ) -> Direction {
+    ) -> GridPoint {
         let margin = min(GameConfig.botSpawnBorderMarginCells, max(2, min(grid.width, grid.height) / 6))
         let maxCoordX = max(margin + 1, grid.width - 1 - margin)
         let maxCoordY = max(margin + 1, grid.height - 1 - margin)
@@ -30,8 +29,16 @@ enum BotSpawner {
                 }
             }
         }
+        return chosenPoint ?? GridPoint(gx: grid.width / 2, gy: grid.height / 2)
+    }
 
-        let spawn = chosenPoint ?? GridPoint(gx: grid.width / 2, gy: grid.height / 2)
+    static func respawn(
+        _ bot: Entity,
+        allEntities: [Entity],
+        grid: GridMap,
+        rng: inout SeededRandomGenerator
+    ) -> Direction {
+        let spawn = findSafeSpawnPoint(allEntities: allEntities, grid: grid, rng: &rng)
         let initialDir = Direction.allCases[Int.random(in: 0..<Direction.allCases.count, using: &rng)]
         grid.initStarterTerritory(ownerId: bot.id, centerX: spawn.gx, centerY: spawn.gy)
         bot.resetForRespawn(spawnCellX: spawn.gx, spawnCellY: spawn.gy, initialDirection: initialDir)

@@ -46,7 +46,7 @@ enum MainTab: String, CaseIterable, Identifiable {
 /// Active play session identifier passed to `.fullScreenCover`.
 struct ActiveMatchSession: Identifiable {
     let id = UUID()
-    let countryStage: CountryStage?
+    let launch: MatchLaunchRequest
 }
 
 /// Root container view hosting the native SwiftUI Home Hub, World Map, Missions, Rank, Shop, and SpriteKit Arena.
@@ -56,6 +56,8 @@ struct ContentView: View {
     @State private var selectedTab: MainTab = .play
     @State private var activeSession: ActiveMatchSession?
     @State private var showSettings = false
+    @State private var showEvents = false
+    @State private var showDailyBonus = false
 
     var body: some View {
         ZStack {
@@ -85,12 +87,20 @@ struct ContentView: View {
             }
         }
         .fullScreenCover(item: $activeSession) { session in
-            DemoPlayView(profileStore: store, countryStage: session.countryStage) {
+            DemoPlayView(profileStore: store, launch: session.launch) {
                 activeSession = nil
             }
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(store: store, storeKit: storeKit)
+        }
+        .sheet(isPresented: $showEvents) {
+            EventsView(store: store) { event in
+                activeSession = ActiveMatchSession(launch: .seasonalEvent(event))
+            }
+        }
+        .sheet(isPresented: $showDailyBonus) {
+            DailyBonusView(store: store)
         }
         .onAppear {
             store.ensureDailyMissionsCurrent()
@@ -136,13 +146,16 @@ struct ContentView: View {
         case .play:
             HomeView(
                 store: store,
-                onPlayClassic: { activeSession = ActiveMatchSession(countryStage: nil) },
+                onPlayClassic: { activeSession = ActiveMatchSession(launch: .classic) },
+                onPlayTeamBattle: { side in activeSession = ActiveMatchSession(launch: .teamBattle(playerTeam: side)) },
                 onOpenWorld: { selectedTab = .world },
+                onOpenEvents: { showEvents = true },
+                onOpenDailyBonus: { showDailyBonus = true },
                 onOpenShop: { selectedTab = .shop }
             )
         case .world:
             WorldMapView(store: store) { country in
-                activeSession = ActiveMatchSession(countryStage: country)
+                activeSession = ActiveMatchSession(launch: .worldCountry(country))
             }
         case .missions:
             MissionsView(store: store)

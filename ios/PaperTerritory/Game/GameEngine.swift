@@ -16,6 +16,20 @@ final class GameEngine {
     private(set) var elapsedTime: Double = 0
     private(set) var peakTerritoryPercentage: Double = 0
     private(set) var recentEvents: [CollisionEvent] = []
+    private(set) var didReviveThisMatch = false
+
+    var remainingTimeSeconds: Double? {
+        guard let limit = modeConfig.timeLimitSeconds else { return nil }
+        return max(0, limit - elapsedTime)
+    }
+
+    var canRevivePlayer: Bool {
+        guard !didReviveThisMatch else { return false }
+        if case let .gameOver(reason) = gameState {
+            return reason != .teamDefeat
+        }
+        return false
+    }
 
     var settings: MatchSettings {
         didSet {
@@ -66,47 +80,18 @@ final class GameEngine {
     func resetMatch(autoStart: Bool = true) {
         grid.reset()
         elapsedTime = 0
+        didReviveThisMatch = false
         recentEvents.removeAll(keepingCapacity: true)
 
         let centerX = grid.width / 2
         let centerY = grid.height / 2
         player.kills = 0
+        player.spawnShieldSeconds = 0
+        player.team = activePlayerTeam
         player.resetForRespawn(spawnCellX: centerX, spawnCellY: centerY, initialDirection: .right)
         grid.initStarterTerritory(ownerId: player.id, centerX: centerX, centerY: centerY)
 
-        bots.removeAll(keepingCapacity: true)
-        let botCount = settings.clampedBotCount
-        var availableNames = GameConfig.botNames.shuffled(using: &rng)
-        if availableNames.count < botCount {
-            availableNames = GameConfig.botNames
-        }
-
-        let spawnRingRadius = Double(min(grid.width, grid.height)) * 0.34
-        let botPalettes = SkinPalette.distinctBotPalettes
-        let margin = min(GameConfig.botSpawnBorderMarginCells, max(2, min(grid.width, grid.height) / 6))
-
-        for index in 0..<botCount {
-            let botId = UInt8(index + 2)
-            let palette = botPalettes[index % botPalettes.count]
-            let angle = (Double(index) / Double(botCount)) * (2.0 * .pi) + 0.35
-            let rawX = Int((Double(centerX) + cos(angle) * spawnRingRadius).rounded())
-            let rawY = Int((Double(centerY) + sin(angle) * spawnRingRadius).rounded())
-            let spawnX = min(max(margin, rawX), grid.width - 1 - margin)
-            let spawnY = min(max(margin, rawY), grid.height - 1 - margin)
-
-            let initialDir = Direction.allCases[index % Direction.allCases.count]
-            let bot = Entity(
-                id: botId,
-                name: availableNames[index % availableNames.count],
-                isBot: true,
-                palette: palette,
-                spawn: GridPoint(gx: spawnX, gy: spawnY),
-                initialDirection: initialDir,
-                gridSize: grid.width
-            )
-            grid.initStarterTerritory(ownerId: bot.id, centerX: spawnX, centerY: spawnY)
-            bots.append(bot)
-        }
+        spawnMatchBots(centerX: centerX, centerY: centerY)
 
         entities = [player] + bots
         previousCellsBuffer = Array(repeating: GridPoint(gx: 0, gy: 0), count: entities.count)
@@ -117,6 +102,39 @@ final class GameEngine {
 
         peakTerritoryPercentage = playerTerritoryPercentage
         gameState = autoStart ? .playing : .ready
+    }
+
+    @discardableResult
+    func revivePlayer() -> Bool {
+        guard canRevivePlayer else { return false }
+        let spawn = BotSpawner.findSafeSpawnPoint(allEntities: entities, grid: grid, rng: &rng)
+        grid.initStarterTerritory(ownerId: player.id, centerX: spawn.gx, centerY: spawn.gy)
+        player.resetForRespawn(spawnCellX: spawn.gx, spawnCellY: spawn.gy, initialDirection: .right)
+        player.spawnShieldSeconds = GameConfig.reviveShieldSeconds
+        didReviveThisMatch = true
+        recentEvents.removeAll(keepingCapacity: true)
+        gameState = .playing
+        return true
+    }
+
+    func teamScoreSnapshot() -> TeamScoreSnapshot? {
+        guard let playerTeam = activePlayerTeam else { return nil }
+        var blueCells = 0
+        var redCells = 0
+        for entity in entities {
+            let count = grid.countCells(for: entity.id)
+            if entity.team == .blue {
+                blueCells += count
+            } else if entity.team == .red {
+                redCells += count
+            }
+        }
+        let total = Double(max(1, grid.totalPlayableCells))
+        return TeamScoreSnapshot(
+            bluePercentage: (Double(blueCells) / total) * 100.0,
+            redPercentage: (Double(redCells) / total) * 100.0,
+            playerTeam: playerTeam
+        )
     }
 
     func start() {
@@ -174,9 +192,7 @@ final class GameEngine {
             peakTerritoryPercentage = currentPct
         }
 
-        if gameState == .playing && hasReachedVictoryTarget(currentPercentage: currentPct) {
-            gameState = .victory
-        }
+        evaluateEndConditions(currentPercentage: currentPct)
     }
 
     func leaderboardSnapshot() -> LeaderboardSnapshot {
@@ -188,6 +204,13 @@ final class GameEngine {
         let rank = board.topFive.first(where: \.isPlayer)?.rank
             ?? board.playerOutsideTopFive?.rank
             ?? entities.count
+        let eventId: String?
+        if case let .seasonalEvent(id) = modeConfig.matchKind {
+            eventId = id
+        } else {
+            eventId = nil
+        }
+        let teamWon: Bool? = activePlayerTeam != nil ? (gameState == .victory) : nil
         return MatchOutcomeSnapshot(
             peakPercentage: peakTerritoryPercentage,
             finalPercentage: playerTerritoryPercentage,
@@ -195,8 +218,87 @@ final class GameEngine {
             elapsedSeconds: elapsedTime,
             isVictory: gameState == .victory,
             finalRank: rank,
-            countryStageId: modeConfig.countryStageId
+            countryStageId: modeConfig.countryStageId,
+            seasonalEventId: eventId,
+            teamWon: teamWon
         )
+    }
+
+    private var activePlayerTeam: TeamSide? {
+        if case let .teamBattle(side) = modeConfig.matchKind {
+            return side
+        }
+        return nil
+    }
+
+    private func spawnMatchBots(centerX: Int, centerY: Int) {
+        bots.removeAll(keepingCapacity: true)
+        let botCount = settings.clampedBotCount
+        var availableNames = GameConfig.botNames.shuffled(using: &rng)
+        if availableNames.count < botCount {
+            availableNames = GameConfig.botNames
+        }
+
+        let spawnRingRadius = Double(min(grid.width, grid.height)) * 0.34
+        let botPalettes = SkinPalette.distinctBotPalettes
+        let margin = min(GameConfig.botSpawnBorderMarginCells, max(2, min(grid.width, grid.height) / 6))
+
+        for index in 0..<botCount {
+            let botTeam = resolvedBotTeam(index: index)
+            let palette = botTeam.map { $0.palettes[index % $0.palettes.count] }
+                ?? botPalettes[index % botPalettes.count]
+            let angle = (Double(index) / Double(botCount)) * (2.0 * .pi) + 0.35
+            let rawX = Int((Double(centerX) + cos(angle) * spawnRingRadius).rounded())
+            let rawY = Int((Double(centerY) + sin(angle) * spawnRingRadius).rounded())
+            let spawnX = min(max(margin, rawX), grid.width - 1 - margin)
+            let spawnY = min(max(margin, rawY), grid.height - 1 - margin)
+
+            let bot = Entity(
+                id: UInt8(index + 2),
+                name: availableNames[index % availableNames.count],
+                isBot: true,
+                palette: palette,
+                spawn: GridPoint(gx: spawnX, gy: spawnY),
+                initialDirection: Direction.allCases[index % Direction.allCases.count],
+                gridSize: grid.width
+            )
+            bot.team = botTeam
+            grid.initStarterTerritory(ownerId: bot.id, centerX: spawnX, centerY: spawnY)
+            bots.append(bot)
+        }
+    }
+
+    private func resolvedBotTeam(index: Int) -> TeamSide? {
+        guard let playerTeam = activePlayerTeam else { return nil }
+        let rivalTeam: TeamSide = playerTeam == .blue ? .red : .blue
+        return index.isMultiple(of: 2) ? rivalTeam : playerTeam
+    }
+
+    private func evaluateEndConditions(currentPercentage: Double) {
+        guard gameState == .playing else { return }
+        if let teamScore = teamScoreSnapshot() {
+            evaluateTeamEndCondition(teamScore)
+            return
+        }
+        if hasReachedVictoryTarget(currentPercentage: currentPercentage) {
+            gameState = .victory
+        }
+    }
+
+    private func evaluateTeamEndCondition(_ teamScore: TeamScoreSnapshot) {
+        if teamScore.playerPercentage >= modeConfig.victoryPercentage {
+            gameState = .victory
+            return
+        }
+        if teamScore.rivalPercentage >= modeConfig.victoryPercentage {
+            gameState = .gameOver(.teamDefeat)
+            return
+        }
+        if let remaining = remainingTimeSeconds, remaining <= 0 {
+            gameState = teamScore.playerPercentage >= teamScore.rivalPercentage
+                ? .victory
+                : .gameOver(.teamDefeat)
+        }
     }
 
     private func advanceEntities(dt: Double) {
@@ -208,6 +310,9 @@ final class GameEngine {
         for idx in entities.indices {
             let entity = entities[idx]
             previousCellsBuffer[idx] = GridPoint(gx: entity.cellX, gy: entity.cellY)
+            if entity.spawnShieldSeconds > 0 {
+                entity.spawnShieldSeconds = max(0, entity.spawnShieldSeconds - dt)
+            }
             if entity.isAlive {
                 let distance = entity.speedCellsPerSecond * dt
                 stepOutcomesBuffer[idx] = entity.advance(

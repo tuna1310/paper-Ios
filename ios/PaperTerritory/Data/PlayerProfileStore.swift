@@ -1,38 +1,8 @@
 import Combine
 import Foundation
 
-/// Serializable player save payload persisted locally via `UserDefaults`.
-struct PlayerProfile: Codable, Equatable, Sendable {
-    var gold: Int
-    var diamonds: Int
-    var rankPoints: Int
-    var ownedSkinIds: Set<String>
-    var equippedSkinId: String
-    var completedCountryIds: Set<String>
-    var dailyMissions: DailyMissionState
-    var bestPercentage: Double
-    var totalKills: Int
-    var matchesPlayed: Int
-    var settings: MatchSettings
-
-    static func initial(dayKey: String) -> PlayerProfile {
-        PlayerProfile(
-            gold: 150,
-            diamonds: 25,
-            rankPoints: 0,
-            ownedSkinIds: [SkinCatalog.starterSkinId],
-            equippedSkinId: SkinCatalog.starterSkinId,
-            completedCountryIds: [],
-            dailyMissions: DailyMissionSystem.generateDailyState(forDayKey: dayKey),
-            bestPercentage: 0,
-            totalKills: 0,
-            matchesPlayed: 0,
-            settings: .default
-        )
-    }
-}
-
-/// Central @MainActor profile store managing economy, 10 ranks, daily missions, world map, skins, and chests.
+/// Central @MainActor profile store managing economy, 10 ranks, daily missions, daily login,
+/// lucky spin wheel, world map, seasonal events, 108 skins, gem revives, and chests.
 @MainActor
 final class PlayerProfileStore: ObservableObject {
     private static let storageKey = "paper_territory_profile_v2"
@@ -69,6 +39,18 @@ final class PlayerProfileStore: ObservableObject {
         SkinCatalog.skin(withId: profile.equippedSkinId)
     }
 
+    func canClaimDailyLogin(now: Date = Date()) -> Bool {
+        profile.dailyLogin.canClaim(todayKey: DailyMissionSystem.dayKey(for: now))
+    }
+
+    func canFreeSpinToday(now: Date = Date()) -> Bool {
+        profile.lastFreeSpinDayKey != DailyMissionSystem.dayKey(for: now)
+    }
+
+    func eventPoints(for eventId: String) -> Int {
+        profile.seasonalEventPoints[eventId] ?? 0
+    }
+
     func ensureDailyMissionsCurrent(now: Date = Date()) {
         let todayKey = DailyMissionSystem.dayKey(for: now)
         let isStaleDay = profile.dailyMissions.dayKey != todayKey
@@ -84,11 +66,13 @@ final class PlayerProfileStore: ObservableObject {
         ensureDailyMissionsCurrent(now: now)
 
         let grant = processWorldConquestVictory(for: outcome)
+        let teamBonusGold = outcome.teamWon == true ? 120 : 0
+        let teamBonusDiamonds = outcome.teamWon == true ? 12 : 0
         let rawRewards = EconomyCalculator.calculateRewards(
             outcome: outcome,
             currentRankPoints: profile.rankPoints,
-            countryBonusGold: grant?.bonusGold ?? 0,
-            countryBonusDiamonds: grant?.bonusDiamonds ?? 0
+            countryBonusGold: (grant?.bonusGold ?? 0) + teamBonusGold,
+            countryBonusDiamonds: (grant?.bonusDiamonds ?? 0) + teamBonusDiamonds
         )
 
         profile.gold += rawRewards.goldEarned
@@ -97,6 +81,13 @@ final class PlayerProfileStore: ObservableObject {
         profile.matchesPlayed += 1
         profile.totalKills += outcome.kills
         profile.bestPercentage = max(profile.bestPercentage, outcome.peakPercentage)
+        if outcome.teamWon == true {
+            profile.teamWins += 1
+        }
+        if let eventId = outcome.seasonalEventId {
+            let earnedPts = SeasonalEventCatalog.eventPointsEarned(from: outcome)
+            profile.seasonalEventPoints[eventId, default: 0] += earnedPts
+        }
 
         DailyMissionSystem.applyMatch(
             outcome,
@@ -114,6 +105,70 @@ final class PlayerProfileStore: ObservableObject {
             countryConqueredName: grant?.countryName,
             continentUnlockedName: grant?.unlockedContinentName
         )
+    }
+
+    @discardableResult
+    func spendDiamondsForRevive() -> Bool {
+        let cost = GameConfig.reviveDiamondCost
+        guard profile.diamonds >= cost else {
+            feedbackBanner = "Need \(cost) Gems to revive."
+            return false
+        }
+        profile.diamonds -= cost
+        persist()
+        return true
+    }
+
+    @discardableResult
+    func claimDailyLoginGift(now: Date = Date()) -> ChestReward? {
+        let todayKey = DailyMissionSystem.dayKey(for: now)
+        guard profile.dailyLogin.canClaim(todayKey: todayKey) else { return nil }
+        let dayIndex = profile.dailyLogin.streakIndex % DailyBonusSystem.sevenDaySchedule.count
+        let spec = DailyBonusSystem.sevenDaySchedule[dayIndex]
+        let reward = DailyBonusSystem.resolveLoginReward(
+            for: spec,
+            ownedSkinIds: profile.ownedSkinIds,
+            rng: &rng
+        )
+        profile.dailyLogin.lastClaimedDayKey = todayKey
+        profile.dailyLogin.streakIndex = (dayIndex + 1) % DailyBonusSystem.sevenDaySchedule.count
+        applyChestReward(reward)
+        return reward
+    }
+
+    @discardableResult
+    func spinLuckyWheel(now: Date = Date()) -> (slice: SpinWheelSlice, reward: ChestReward)? {
+        let todayKey = DailyMissionSystem.dayKey(for: now)
+        let isFree = profile.lastFreeSpinDayKey != todayKey
+        if !isFree {
+            guard profile.gold >= GameConfig.spinWheelGoldCost else {
+                feedbackBanner = "Not enough Gold (\(GameConfig.spinWheelGoldCost) needed to spin)."
+                return nil
+            }
+            profile.gold -= GameConfig.spinWheelGoldCost
+        } else {
+            profile.lastFreeSpinDayKey = todayKey
+        }
+
+        let result = DailyBonusSystem.rollSpinWheel(ownedSkinIds: profile.ownedSkinIds, rng: &rng)
+        applyChestReward(result.reward)
+        return result
+    }
+
+    @discardableResult
+    func claimEventMilestone(_ milestone: EventMilestone, in event: SeasonalEvent) -> ChestReward? {
+        let unclaimed = !profile.claimedEventMilestoneIds.contains(milestone.id)
+        let reached = eventPoints(for: event.id) >= milestone.requiredPoints
+        guard unclaimed, reached else { return nil }
+        profile.claimedEventMilestoneIds.insert(milestone.id)
+        let reward = ChestReward(
+            sourceName: event.title,
+            gold: milestone.bonusGold,
+            diamonds: milestone.bonusDiamonds,
+            unlockedSkinId: milestone.rewardSkinId
+        )
+        applyChestReward(reward)
+        return reward
     }
 
     @discardableResult
@@ -145,33 +200,25 @@ final class PlayerProfileStore: ObservableObject {
         }
         switch skin.price {
         case .free:
-            profile.ownedSkinIds.insert(skin.id)
-            profile.equippedSkinId = skin.id
-            persist()
-            return true
+            return unlockAndEquip(skin)
         case let .gold(cost):
             guard profile.gold >= cost else {
                 feedbackBanner = "Not enough Gold (\(cost) needed)."
                 return false
             }
             profile.gold -= cost
-            profile.ownedSkinIds.insert(skin.id)
-            profile.equippedSkinId = skin.id
-            feedbackBanner = "Unlocked \(skin.name)!"
-            persist()
-            return true
+            return unlockAndEquip(skin)
         case let .diamonds(cost):
             guard profile.diamonds >= cost else {
                 feedbackBanner = "Not enough Diamonds (\(cost) needed)."
                 return false
             }
             profile.diamonds -= cost
-            profile.ownedSkinIds.insert(skin.id)
-            profile.equippedSkinId = skin.id
-            feedbackBanner = "Unlocked \(skin.name)!"
-            persist()
-            return true
+            return unlockAndEquip(skin)
         case .realMoney:
+            return false
+        case let .seasonalEvent(_, label):
+            feedbackBanner = "Earn this skin in Seasonal Events (\(label))."
             return false
         }
     }
@@ -202,6 +249,14 @@ final class PlayerProfileStore: ObservableObject {
     func updateSettings(_ newSettings: MatchSettings) {
         profile.settings = newSettings
         persist()
+    }
+
+    private func unlockAndEquip(_ skin: SkinDefinition) -> Bool {
+        profile.ownedSkinIds.insert(skin.id)
+        profile.equippedSkinId = skin.id
+        feedbackBanner = "Unlocked \(skin.name)!"
+        persist()
+        return true
     }
 
     private func applyChestReward(_ reward: ChestReward) {

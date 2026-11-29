@@ -21,7 +21,8 @@ final class TerritoryTextureRenderer {
     init(
         gridWidth: Int = GameConfig.gridSize,
         gridHeight: Int = GameConfig.gridSize,
-        pixelsPerCell: Int = GameConfig.territoryPixelsPerCell
+        pixelsPerCell: Int = GameConfig.territoryPixelsPerCell,
+        theme: ArenaTheme = .classic
     ) {
         self.gridWidth = gridWidth
         self.gridHeight = gridHeight
@@ -29,8 +30,8 @@ final class TerritoryTextureRenderer {
         self.textureWidth = gridWidth * self.pixelsPerCell
         self.textureHeight = gridHeight * self.pixelsPerCell
 
-        self.neutralFloorColor = SkinPalette.rgbaLittleEndian(hex: GameConfig.arenaFloorHex)
-        self.gridDotColor = SkinPalette.rgbaLittleEndian(hex: GameConfig.arenaGridDotHex)
+        self.neutralFloorColor = SkinPalette.rgbaLittleEndian(hex: theme.floorHex)
+        self.gridDotColor = SkinPalette.rgbaLittleEndian(hex: theme.gridDotHex)
 
         self.pixelBuffer = [UInt32](repeating: neutralFloorColor, count: textureWidth * textureHeight)
         self.baseColors = [UInt32](repeating: neutralFloorColor, count: 256)
