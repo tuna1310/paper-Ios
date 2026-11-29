@@ -76,6 +76,25 @@ struct PlayerProfile: Codable, Equatable, Sendable {
         self.settings = settings
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case gold
+        case diamonds
+        case rankPoints
+        case ownedSkinIds
+        case equippedSkinId
+        case completedCountryIds
+        case dailyMissions
+        case dailyLogin
+        case lastFreeSpinDayKey
+        case seasonalEventPoints
+        case claimedEventMilestoneIds
+        case bestPercentage
+        case totalKills
+        case matchesPlayed
+        case teamWins
+        case settings
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let fallbackDay = DailyMissionSystem.dayKey(for: Date())
@@ -86,17 +105,29 @@ struct PlayerProfile: Codable, Equatable, Sendable {
         self.rankPoints = Self.decode(.rankPoints, from: container, fallback: defaults.rankPoints)
         self.ownedSkinIds = Self.decode(.ownedSkinIds, from: container, fallback: defaults.ownedSkinIds)
         self.equippedSkinId = Self.decode(.equippedSkinId, from: container, fallback: defaults.equippedSkinId)
-        self.completedCountryIds = Self.decode(.completedCountryIds, from: container, fallback: [])
+        self.completedCountryIds = Self.decode(
+            .completedCountryIds,
+            from: container,
+            fallback: defaults.completedCountryIds
+        )
         self.dailyMissions = Self.decode(.dailyMissions, from: container, fallback: defaults.dailyMissions)
-        self.dailyLogin = Self.decode(.dailyLogin, from: container, fallback: .initial)
+        self.dailyLogin = Self.decode(.dailyLogin, from: container, fallback: defaults.dailyLogin)
         self.lastFreeSpinDayKey = try container.decodeIfPresent(String.self, forKey: .lastFreeSpinDayKey)
-        self.seasonalEventPoints = Self.decode(.seasonalEventPoints, from: container, fallback: [:])
-        self.claimedEventMilestoneIds = Self.decode(.claimedEventMilestoneIds, from: container, fallback: [])
-        self.bestPercentage = Self.decode(.bestPercentage, from: container, fallback: 0)
-        self.totalKills = Self.decode(.totalKills, from: container, fallback: 0)
-        self.matchesPlayed = Self.decode(.matchesPlayed, from: container, fallback: 0)
-        self.teamWins = Self.decode(.teamWins, from: container, fallback: 0)
-        self.settings = Self.decode(.settings, from: container, fallback: .default)
+        self.seasonalEventPoints = Self.decode(
+            .seasonalEventPoints,
+            from: container,
+            fallback: defaults.seasonalEventPoints
+        )
+        self.claimedEventMilestoneIds = Self.decode(
+            .claimedEventMilestoneIds,
+            from: container,
+            fallback: defaults.claimedEventMilestoneIds
+        )
+        self.bestPercentage = Self.decode(.bestPercentage, from: container, fallback: defaults.bestPercentage)
+        self.totalKills = Self.decode(.totalKills, from: container, fallback: defaults.totalKills)
+        self.matchesPlayed = Self.decode(.matchesPlayed, from: container, fallback: defaults.matchesPlayed)
+        self.teamWins = Self.decode(.teamWins, from: container, fallback: defaults.teamWins)
+        self.settings = Self.decode(.settings, from: container, fallback: defaults.settings)
     }
 
     private static func decode<T: Decodable>(

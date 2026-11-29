@@ -156,11 +156,15 @@ struct SkinDefinition: Identifiable, Equatable, Hashable, Sendable {
 enum SkinCatalog {
     static let starterSkinId = "classic_pink"
 
-    static let all: [SkinDefinition] =
-        SkinCatalogPacks.shapeSkins
-        + SkinCatalogExtras.animalSkins
-        + SkinCatalogExtras.flagSkins
-        + SkinCatalogExtras.seasonalSkins
+    static let all: [SkinDefinition] = buildAllSkins()
+
+    private static func buildAllSkins() -> [SkinDefinition] {
+        var result = SkinCatalogPacks.shapeSkins
+        result.append(contentsOf: SkinCatalogExtras.animalSkins)
+        result.append(contentsOf: SkinCatalogExtras.flagSkins)
+        result.append(contentsOf: SkinCatalogExtras.seasonalSkins)
+        return result
+    }
 
     static func skin(withId id: String) -> SkinDefinition {
         all.first(where: { $0.id == id }) ?? all[0]
