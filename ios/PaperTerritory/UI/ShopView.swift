@@ -30,9 +30,17 @@ struct ShopView: View {
     @ObservedObject var store: PlayerProfileStore
     @ObservedObject var storeKit: StoreKitManager
     @State private var selectedSection: ShopSection = .skins
+    @State private var selectedCategory: SkinCategory?
     @State private var pendingOffer: StoreOffer?
 
     private let skinColumns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+    private var displayedSkins: [SkinDefinition] {
+        guard let category = selectedCategory else {
+            return SkinCatalog.all
+        }
+        return SkinCatalog.skins(in: category)
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -51,21 +59,27 @@ struct ShopView: View {
                 case .skins:
                     skinsGrid
                 case .chests:
-                    heroChestsList
+                    HeroChestsSectionView(store: store)
                 case .gold:
-                    realMoneyOffersList(
+                    RealMoneyOffersSectionView(
                         title: "Gold Store",
                         icon: "circle.fill",
                         iconHex: 0xFA_CC_15,
-                        offers: StoreCatalog.goldOffers
-                    )
+                        offers: StoreCatalog.goldOffers,
+                        storeKit: storeKit
+                    ) { offer in
+                        pendingOffer = offer
+                    }
                 case .diamonds:
-                    realMoneyOffersList(
+                    RealMoneyOffersSectionView(
                         title: "Diamond Store",
                         icon: "diamond.fill",
                         iconHex: 0x38_BD_F8,
-                        offers: StoreCatalog.diamondOffers
-                    )
+                        offers: StoreCatalog.diamondOffers,
+                        storeKit: storeKit
+                    ) { offer in
+                        pendingOffer = offer
+                    }
                 }
             }
         }
@@ -110,12 +124,41 @@ struct ShopView: View {
     }
 
     private var skinsGrid: some View {
-        LazyVGrid(columns: skinColumns, spacing: 12) {
-            ForEach(SkinCatalog.all) { skin in
-                skinCard(skin)
+        VStack(spacing: 12) {
+            skinCategoryStrip
+            LazyVGrid(columns: skinColumns, spacing: 12) {
+                ForEach(displayedSkins) { skin in
+                    skinCard(skin)
+                }
             }
         }
         .padding(.bottom, 24)
+    }
+
+    private var skinCategoryStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                categoryChip(title: "All (\(SkinCatalog.all.count))", category: nil)
+                ForEach(SkinCategory.allCases) { category in
+                    let count = SkinCatalog.skins(in: category).count
+                    categoryChip(title: "\(category.displayName) (\(count))", category: category)
+                }
+            }
+        }
+    }
+
+    private func categoryChip(title: String, category: SkinCategory?) -> some View {
+        let active = selectedCategory == category
+        return Button {
+            selectedCategory = category
+        } label: {
+            Text(title)
+                .font(.system(size: 11, weight: .black, design: .rounded))
+                .foregroundColor(active ? Color(hex: 0x0F_17_2A) : .white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(active ? Color(hex: 0x38_BD_F8) : Color.white.opacity(0.14)))
+        }
     }
 
     private func skinCard(_ skin: SkinDefinition) -> some View {
@@ -143,6 +186,16 @@ struct ShopView: View {
                 .font(.system(size: 14, weight: .black, design: .rounded))
                 .foregroundColor(.white)
                 .lineLimit(1)
+
+            HStack(spacing: 4) {
+                Image(systemName: skin.trailEffect.iconName)
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(Color(hex: skin.trailEffect.tintHex))
+                Text(skin.trailEffect.displayName)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.76))
+                    .lineLimit(1)
+            }
 
             skinActionButton(skin: skin, owned: owned, equipped: equipped)
         }
@@ -198,6 +251,8 @@ struct ShopView: View {
                 return storeKit.displayPrice(for: offer)
             }
             return fallback
+        case let .seasonalEvent(_, label):
+            return label
         }
     }
 
@@ -217,127 +272,8 @@ struct ShopView: View {
             return Color(hex: 0x02_84_C7)
         case .realMoney:
             return Color(hex: 0x93_33_EA)
+        case .seasonalEvent:
+            return Color(hex: 0xEA_58_0C)
         }
-    }
-
-    private var heroChestsList: some View {
-        VStack(spacing: 14) {
-            ForEach(HeroChestTier.allCases) { tier in
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(hex: tier.primaryHex), Color(hex: tier.secondaryHex)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .frame(width: 66, height: 66)
-                        Image(systemName: "shippingbox.fill")
-                            .font(.system(size: 30))
-                            .foregroundColor(.white)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tier.displayName)
-                            .font(.system(size: 17, weight: .black, design: .rounded))
-                            .foregroundColor(.white)
-                        Text(tier.oddsDescription)
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.8))
-                    }
-
-                    Spacer()
-
-                    Button {
-                        _ = store.openHeroChest(tier)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "diamond.fill")
-                                .font(.system(size: 12))
-                            Text("\(tier.diamondCost)")
-                                .font(.system(size: 14, weight: .black, design: .rounded))
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Capsule().fill(Color(hex: 0x02_84_C7)))
-                        .overlay(Capsule().stroke(Color.white.opacity(0.65), lineWidth: 1.5))
-                    }
-                }
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(0.12)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color(hex: tier.primaryHex).opacity(0.8), lineWidth: 1.5)
-                )
-            }
-        }
-        .padding(.bottom, 24)
-    }
-
-    private func realMoneyOffersList(
-        title: String,
-        icon: String,
-        iconHex: UInt32,
-        offers: [StoreOffer]
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.system(size: 16, weight: .black, design: .rounded))
-                .foregroundColor(.white)
-
-            ForEach(offers) { offer in
-                HStack(spacing: 14) {
-                    Image(systemName: icon)
-                        .font(.system(size: 28))
-                        .foregroundColor(Color(hex: iconHex))
-                        .frame(width: 50, height: 50)
-                        .background(Circle().fill(Color.white.opacity(0.12)))
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(offer.title)
-                                .font(.system(size: 16, weight: .black, design: .rounded))
-                                .foregroundColor(.white)
-                            if let badge = offer.badge {
-                                Text(badge)
-                                    .font(.system(size: 9, weight: .black, design: .rounded))
-                                    .foregroundColor(Color(hex: 0x0F_17_2A))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(Color(hex: 0xFA_CC_15)))
-                            }
-                        }
-                        Text(offer.subtitle)
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.75))
-                    }
-
-                    Spacer()
-
-                    Button {
-                        pendingOffer = offer
-                    } label: {
-                        Text(storeKit.displayPrice(for: offer))
-                            .font(.system(size: 14, weight: .black, design: .rounded))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(Capsule().fill(Color(hex: 0x22_C5_5E)))
-                    }
-                }
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.12)))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.25), lineWidth: 1))
-            }
-
-            Text("Real-money purchases use Apple StoreKit and require Parent Gate confirmation.")
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.65))
-                .padding(.top, 4)
-        }
-        .padding(.bottom, 24)
     }
 }

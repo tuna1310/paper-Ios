@@ -12,14 +12,23 @@ struct SkinAvatarView: View {
                 .frame(width: size, height: size)
                 .offset(y: size * 0.08)
 
-            RoundedRectangle(cornerRadius: size * 0.22)
-                .fill(Color(hex: skin.palette.baseHex))
-                .frame(width: size, height: size)
-                .overlay(patternOverlay)
-                .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.22)
-                        .stroke(Color.white.opacity(0.65), lineWidth: max(1.5, size * 0.04))
-                )
+            if let flag = skin.flagStyle {
+                CountryFlagBadgeView(style: flag, width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.22))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: size * 0.22)
+                            .stroke(Color.white.opacity(0.65), lineWidth: max(1.5, size * 0.04))
+                    )
+            } else {
+                RoundedRectangle(cornerRadius: size * 0.22)
+                    .fill(Color(hex: skin.palette.baseHex))
+                    .frame(width: size, height: size)
+                    .overlay(patternOverlay)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: size * 0.22)
+                            .stroke(Color.white.opacity(0.65), lineWidth: max(1.5, size * 0.04))
+                    )
+            }
 
             eyesOverlay
             topAccessoryOverlay
@@ -58,7 +67,17 @@ struct SkinAvatarView: View {
                 .fill(Color(hex: skin.accentHex).opacity(0.85))
                 .frame(width: size * 0.72, height: size * 0.22)
                 .offset(y: -size * 0.08)
-        case .solid, .crown, .horns, .halo:
+        case .snout:
+            Capsule()
+                .fill(Color(hex: skin.accentHex))
+                .frame(width: size * 0.38, height: size * 0.20)
+                .offset(y: size * 0.20)
+        case .ghostWave:
+            Circle()
+                .fill(Color(hex: skin.accentHex).opacity(0.35))
+                .frame(width: size * 0.56, height: size * 0.56)
+                .offset(y: size * 0.14)
+        default:
             EmptyView()
         }
     }
@@ -95,7 +114,7 @@ struct SkinAvatarView: View {
                 .stroke(Color(hex: skin.accentHex), lineWidth: max(2, size * 0.07))
                 .frame(width: size * 0.68, height: size * 0.20)
                 .offset(y: -size * 0.56)
-        case .horns:
+        case .horns, .catEars:
             HStack(spacing: size * 0.42) {
                 Image(systemName: "triangle.fill")
                     .font(.system(size: size * 0.22))
@@ -105,7 +124,35 @@ struct SkinAvatarView: View {
                     .foregroundColor(Color(hex: skin.accentHex))
             }
             .offset(y: -size * 0.50)
-        case .solid, .stripes, .checker, .star, .visor:
+        case .bunnyEars:
+            HStack(spacing: size * 0.26) {
+                Capsule().fill(Color(hex: skin.accentHex)).frame(width: size * 0.16, height: size * 0.36)
+                Capsule().fill(Color(hex: skin.accentHex)).frame(width: size * 0.16, height: size * 0.36)
+            }
+            .offset(y: -size * 0.56)
+        case .bearEars:
+            HStack(spacing: size * 0.44) {
+                Circle().fill(Color(hex: skin.accentHex)).frame(width: size * 0.24, height: size * 0.24)
+                Circle().fill(Color(hex: skin.accentHex)).frame(width: size * 0.24, height: size * 0.24)
+            }
+            .offset(y: -size * 0.46)
+        case .pumpkin:
+            Capsule()
+                .fill(Color(hex: skin.accentHex))
+                .frame(width: size * 0.14, height: size * 0.26)
+                .offset(y: -size * 0.52)
+        case .santaHat:
+            ZStack {
+                Image(systemName: "triangle.fill")
+                    .font(.system(size: size * 0.34))
+                    .foregroundColor(Color(hex: 0xDC_26_26))
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: size * 0.16, height: size * 0.16)
+                    .offset(y: -size * 0.16)
+            }
+            .offset(y: -size * 0.54)
+        default:
             EmptyView()
         }
     }
