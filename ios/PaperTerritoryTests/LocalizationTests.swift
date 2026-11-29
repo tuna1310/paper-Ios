@@ -38,9 +38,12 @@ final class LocalizationTests: XCTestCase {
         let sampleMissions = DailyMissionSystem.generateDailyState(forDayKey: "2026-11-19").missions
         strings.append(contentsOf: sampleMissions.map(\.title))
 
-        let forbiddenChars = CharacterSet(
-            charactersIn: "ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ"
-        )
+        // Split across lines so each line stays under the 120-char SwiftLint limit.
+        let vietToneMarks =
+            "ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặ" +
+            "éèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộ" +
+            "ớờởỡợúùủũụứừửữựýỳỷỹỵ"
+        let forbiddenChars = CharacterSet(charactersIn: vietToneMarks)
 
         for value in strings {
             XCTAssertFalse(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
