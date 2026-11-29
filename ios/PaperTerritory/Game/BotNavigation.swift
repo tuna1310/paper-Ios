@@ -273,6 +273,9 @@ enum BotNavigation {
         var bestPoint: GridPoint?
         var bestScore = Double.greatestFiniteMagnitude
         for other in allEntities where other.id != bot.id && other.isAlive && !other.trail.isEmpty {
+            if bot.isTeammate(of: other) {
+                continue
+            }
             let points = other.trail.points
             let playerBias = other.isBot ? 1.0 : 0.7
             for idx in stride(from: 0, to: points.count, by: 2) {

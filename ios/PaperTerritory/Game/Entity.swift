@@ -27,6 +27,13 @@ final class Entity {
     var isAlive: Bool = true
     var kills: Int = 0
     var respawnTimer: Double = 0
+    var team: TeamSide?
+    var spawnShieldSeconds: Double = 0
+
+    func isTeammate(of other: Entity) -> Bool {
+        guard let myTeam = team, let otherTeam = other.team else { return false }
+        return myTeam == otherTeam
+    }
 
     var cellX: Int { Int(floor(posX)) }
     var cellY: Int { Int(floor(posY)) }

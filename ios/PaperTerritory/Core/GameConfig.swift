@@ -75,4 +75,13 @@ enum GameConfig {
     static let commonChestDiamonds: Int = 50
     static let rareChestDiamonds: Int = 150
     static let superChestDiamonds: Int = 400
+
+    // MARK: - Team Battles, Seasonal Events, Revive & Spin Wheel
+    static let reviveDiamondCost: Int = 15
+    static let reviveShieldSeconds: Double = 2.5
+    static let teamBattleDurationSeconds: Double = 90.0
+    static let teamBattleVictoryPercentage: Double = 75.0
+    static let teamBattleArenaSize: Int = 84
+    static let seasonalArenaSize: Int = 84
+    static let spinWheelGoldCost: Int = 300
 }

@@ -49,7 +49,10 @@ final class CollisionDetector {
             let ay = attacker.cellY
 
             for victim in entities where victim.id != attacker.id && victim.isAlive {
-                guard !eliminatedIds.contains(victim.id) else { continue }
+                let vulnerable = !eliminatedIds.contains(victim.id)
+                    && !attacker.isTeammate(of: victim)
+                    && victim.spawnShieldSeconds <= 0
+                guard vulnerable else { continue }
                 if victim.trail.contains(gx: ax, gy: ay) {
                     eliminatedIds.insert(victim.id)
                     eventsBuffer.append(
@@ -78,7 +81,12 @@ final class CollisionDetector {
 
             for j in (i + 1)..<entities.count {
                 let second = entities[j]
-                guard second.isAlive, !eliminatedIds.contains(second.id) else { continue }
+                let skipPair = !second.isAlive
+                    || eliminatedIds.contains(second.id)
+                    || first.isTeammate(of: second)
+                    || first.spawnShieldSeconds > 0
+                    || second.spawnShieldSeconds > 0
+                guard !skipPair else { continue }
                 let secondCurr = GridPoint(gx: second.cellX, gy: second.cellY)
                 let secondPrev = previousCells[j]
 

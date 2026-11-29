@@ -1,119 +1,6 @@
 import SpriteKit
 import UIKit
 
-/// Pooled SpriteKit nodes representing an entity's block body, eyes, shadow, nametag, and trail segments.
-private final class EntityVisualPool {
-    let rootNode = SKNode()
-    let shadowNode: SKSpriteNode
-    let bodyNode: SKSpriteNode
-    let leftEyeNode: SKSpriteNode
-    let rightEyeNode: SKSpriteNode
-    let crownNode: SKSpriteNode
-    let nameLabel: SKLabelNode
-    var trailPool: [SKSpriteNode] = []
-
-    init(name: String, color: UIColor, trailColor: UIColor, size: CGFloat) {
-        let shadowSize = CGSize(width: size * 0.96, height: size * 0.96)
-        shadowNode = SKSpriteNode(color: UIColor.black.withAlphaComponent(0.18), size: shadowSize)
-        shadowNode.position = CGPoint(x: 2.0, y: -3.5)
-        shadowNode.zPosition = 9
-
-        bodyNode = SKSpriteNode(color: color, size: CGSize(width: size, height: size))
-        bodyNode.zPosition = 10
-
-        let eyeSize = CGSize(width: size * 0.18, height: size * 0.24)
-        leftEyeNode = SKSpriteNode(color: .white, size: eyeSize)
-        rightEyeNode = SKSpriteNode(color: .white, size: eyeSize)
-
-        let pupilSize = CGSize(width: size * 0.09, height: size * 0.12)
-        let pupilColor = UIColor(red: 0.05, green: 0.10, blue: 0.35, alpha: 1.0)
-        let leftPupil = SKSpriteNode(color: pupilColor, size: pupilSize)
-        let rightPupil = SKSpriteNode(color: pupilColor, size: pupilSize)
-        leftEyeNode.addChild(leftPupil)
-        rightEyeNode.addChild(rightPupil)
-
-        leftEyeNode.position = CGPoint(x: size * 0.18, y: size * 0.18)
-        rightEyeNode.position = CGPoint(x: size * 0.18, y: -size * 0.18)
-        bodyNode.addChild(leftEyeNode)
-        bodyNode.addChild(rightEyeNode)
-
-        crownNode = SKSpriteNode(
-            color: UIColor(red: 1.0, green: 0.84, blue: 0.0, alpha: 1.0),
-            size: CGSize(width: size * 0.55, height: size * 0.28)
-        )
-        crownNode.position = CGPoint(x: 0, y: size * 0.72)
-        crownNode.zPosition = 11
-        crownNode.isHidden = true
-
-        nameLabel = SKLabelNode(text: name)
-        nameLabel.fontName = "HelveticaNeue-Bold"
-        nameLabel.fontSize = 11
-        nameLabel.fontColor = UIColor(red: 0.04, green: 0.10, blue: 0.35, alpha: 0.9)
-        nameLabel.position = CGPoint(x: 0, y: -size * 1.15)
-        nameLabel.zPosition = 12
-
-        rootNode.addChild(shadowNode)
-        rootNode.addChild(bodyNode)
-        rootNode.addChild(crownNode)
-        rootNode.addChild(nameLabel)
-
-        trailPool.reserveCapacity(GameConfig.pooledTrailNodesPerEntity)
-        let cellPts = GameConfig.cellSizePoints
-        let segSize = CGSize(width: cellPts * 0.86, height: cellPts * 0.86)
-        for _ in 0..<GameConfig.pooledTrailNodesPerEntity {
-            let seg = SKSpriteNode(color: trailColor, size: segSize)
-            seg.zPosition = 5
-            seg.isHidden = true
-            trailPool.append(seg)
-        }
-    }
-
-    func update(entity: Entity, isLeader: Bool, cellSize: CGFloat) {
-        rootNode.isHidden = !entity.isAlive
-        if !entity.isAlive {
-            hideAllTrailSegments()
-            return
-        }
-
-        let worldPos = CGPoint(x: CGFloat(entity.posX) * cellSize, y: CGFloat(entity.posY) * cellSize)
-        rootNode.position = worldPos
-        bodyNode.zRotation = CGFloat(entity.direction.angleRadians)
-        crownNode.isHidden = !isLeader
-
-        let trailCount = entity.trail.points.count
-        let poolCount = trailPool.count
-        let visibleCount = min(trailCount, poolCount)
-
-        for idx in 0..<visibleCount {
-            let pt = entity.trail.points[idx]
-            let node = trailPool[idx]
-            node.isHidden = false
-            node.position = CGPoint(
-                x: (CGFloat(pt.gx) + 0.5) * cellSize,
-                y: (CGFloat(pt.gy) + 0.5) * cellSize
-            )
-        }
-        if visibleCount < poolCount {
-            for idx in visibleCount..<poolCount {
-                let node = trailPool[idx]
-                if node.isHidden {
-                    break
-                }
-                node.isHidden = true
-            }
-        }
-    }
-
-    private func hideAllTrailSegments() {
-        for seg in trailPool {
-            if seg.isHidden {
-                break
-            }
-            seg.isHidden = true
-        }
-    }
-}
-
 /// Snapshot of match state pushed sparingly (only on value changes) to SwiftUI HUD.
 struct ArenaHUDState: Equatable, Sendable {
     var percentage: Double = 0
@@ -123,6 +10,9 @@ struct ArenaHUDState: Equatable, Sendable {
     var kills: Int = 0
     var gameState: GameState = .playing
     var leaderboard: LeaderboardSnapshot = .empty
+    var teamScore: TeamScoreSnapshot?
+    var remainingSeconds: Int?
+    var canRevive: Bool = false
 
     var isPlaying: Bool {
         gameState == .playing
@@ -159,7 +49,8 @@ final class ArenaScene: SKScene {
         self.territoryRenderer = TerritoryTextureRenderer(
             gridWidth: engine.grid.width,
             gridHeight: engine.grid.height,
-            pixelsPerCell: GameConfig.territoryPixelsPerCell
+            pixelsPerCell: GameConfig.territoryPixelsPerCell,
+            theme: engine.modeConfig.arenaTheme
         )
         let worldWidth = CGFloat(engine.grid.width) * GameConfig.cellSizePoints
         let worldHeight = CGFloat(engine.grid.height) * GameConfig.cellSizePoints
@@ -169,7 +60,7 @@ final class ArenaScene: SKScene {
         )
         super.init(size: CGSize(width: 390, height: 844))
         self.scaleMode = .resizeFill
-        self.backgroundColor = UIColor(hex: GameConfig.arenaOuterBgHex)
+        self.backgroundColor = UIColor(hex: engine.modeConfig.arenaTheme.outerBgHex)
     }
 
     @available(*, unavailable)
@@ -200,6 +91,16 @@ final class ArenaScene: SKScene {
         frameMetrics.reset()
         engine.grid.markAllDirty()
         rebuildVisualPools()
+        syncAllEntitiesAndCamera(snapCamera: true)
+        publishHUD(force: true)
+    }
+
+    func revivePlayer() {
+        guard engine.revivePlayer() else { return }
+        accumulator = 0
+        lastUpdateTimestamp = 0
+        didReportMatchEnd = false
+        territoryRenderer.syncIfDirty(grid: engine.grid)
         syncAllEntitiesAndCamera(snapCamera: true)
         publishHUD(force: true)
     }
@@ -319,7 +220,7 @@ final class ArenaScene: SKScene {
         let borderRect = CGRect(x: -10, y: -10, width: worldWidth + 20, height: worldHeight + 20)
         let borderNode = SKShapeNode(rect: borderRect, cornerRadius: 8)
         borderNode.fillColor = .clear
-        borderNode.strokeColor = UIColor(hex: GameConfig.arenaBorderHex)
+        borderNode.strokeColor = UIColor(hex: engine.modeConfig.arenaTheme.borderHex)
         borderNode.lineWidth = 14
         borderNode.zPosition = 2
         worldContainer.addChild(borderNode)
@@ -349,11 +250,15 @@ final class ArenaScene: SKScene {
                 baseHex: entity.colorHex,
                 darkHex: entity.darkColorHex
             )
+            let effect: TrailEffect = entity.isBot ? .classic : engine.modeConfig.trailEffect
+            let isDarkArena = engine.modeConfig.arenaTheme == .halloween
             let pool = EntityVisualPool(
                 name: entity.name,
                 color: UIColor(hex: entity.colorHex),
                 trailColor: UIColor(hex: entity.trailColorHex).withAlphaComponent(0.65),
-                size: GameConfig.cellSizePoints * 0.96
+                size: GameConfig.cellSizePoints * 0.96,
+                trailEffect: effect,
+                darkArena: isDarkArena
             )
             for seg in pool.trailPool {
                 worldContainer.addChild(seg)
@@ -371,7 +276,8 @@ final class ArenaScene: SKScene {
             entityPools[entity.id]?.update(
                 entity: entity,
                 isLeader: entity.id == currentLeaderId,
-                cellSize: cellPts
+                cellSize: cellPts,
+                elapsedTime: engine.elapsedTime
             )
         }
 
@@ -402,7 +308,10 @@ final class ArenaScene: SKScene {
             stageTitle: stageTitle,
             kills: engine.player.kills,
             gameState: engine.gameState,
-            leaderboard: snapshot
+            leaderboard: snapshot,
+            teamScore: engine.teamScoreSnapshot(),
+            remainingSeconds: engine.remainingTimeSeconds.map { Int(ceil($0)) },
+            canRevive: engine.canRevivePlayer
         )
         if force || current != lastPublishedHUD {
             lastPublishedHUD = current
@@ -419,14 +328,5 @@ final class ArenaScene: SKScene {
             return true
         }
         return false
-    }
-}
-
-private extension UIColor {
-    convenience init(hex: UInt32) {
-        let r = CGFloat((hex >> 16) & 0xFF) / 255.0
-        let g = CGFloat((hex >> 8) & 0xFF) / 255.0
-        let b = CGFloat(hex & 0xFF) / 255.0
-        self.init(red: r, green: g, blue: b, alpha: 1.0)
     }
 }

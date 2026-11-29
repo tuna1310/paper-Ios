@@ -24,23 +24,34 @@ final class LocalizationTests: XCTestCase {
             L10n.endEnemyTrail(killerName: "Lucas"),
             L10n.endHeadOnLoss(killerName: "Mia"),
             L10n.percentageText(12.5),
-            L10n.killsText(3)
+            L10n.killsText(3),
+            DeathReason.teamDefeat.localizedDescription
         ]
         strings.append(contentsOf: GameConfig.botNames)
         strings.append(contentsOf: RankTier.allCases.map(\.displayName))
         strings.append(contentsOf: WorldMapCatalog.continents.map(\.name))
         strings.append(contentsOf: WorldMapCatalog.allCountries.map(\.name))
         strings.append(contentsOf: SkinCatalog.all.map(\.name))
+        strings.append(contentsOf: SkinCategory.allCases.map(\.displayName))
+        strings.append(contentsOf: TrailEffect.allCases.map(\.displayName))
+        strings.append(contentsOf: TeamSide.allCases.map(\.displayName))
         strings.append(contentsOf: HeroChestTier.allCases.map(\.displayName))
         strings.append(contentsOf: HeroChestTier.allCases.map(\.oddsDescription))
         strings.append(contentsOf: StoreCatalog.allOffers.map(\.title))
         strings.append(contentsOf: StoreCatalog.allOffers.map(\.subtitle))
+        strings.append(contentsOf: SeasonalEventCatalog.all.map(\.title))
+        strings.append(contentsOf: SeasonalEventCatalog.all.map(\.subtitle))
+        strings.append(contentsOf: DailyBonusSystem.sevenDaySchedule.map(\.title))
+        strings.append(contentsOf: DailyBonusSystem.spinSlices.map(\.label))
         let sampleMissions = DailyMissionSystem.generateDailyState(forDayKey: "2026-11-19").missions
         strings.append(contentsOf: sampleMissions.map(\.title))
 
-        let forbiddenChars = CharacterSet(
-            charactersIn: "ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ"
-        )
+        let vietToneMarks = [
+            "ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặ",
+            "éèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộ",
+            "ớờởỡợúùủũụứừửữựýỳỷỹỵ"
+        ].joined()
+        let forbiddenChars = CharacterSet(charactersIn: vietToneMarks)
 
         for value in strings {
             XCTAssertFalse(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

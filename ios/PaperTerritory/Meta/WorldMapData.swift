@@ -11,7 +11,7 @@ enum FlagPattern: String, Codable, Sendable {
 }
 
 /// Visual colors & layout for a country's native flag emblem.
-struct CountryFlagStyle: Equatable, Sendable {
+struct CountryFlagStyle: Equatable, Hashable, Sendable {
     let primaryHex: UInt32
     let secondaryHex: UInt32
     let accentHex: UInt32
