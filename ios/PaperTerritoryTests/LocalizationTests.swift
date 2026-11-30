@@ -33,6 +33,7 @@ final class LocalizationTests: XCTestCase {
         strings.append(contentsOf: WorldMapCatalog.allCountries.map(\.name))
         strings.append(contentsOf: WorldMapCatalog.bonusFlagSpecs.map(\.name))
         strings.append(contentsOf: (1...5).map { CombatCallout.forKillStreak($0, id: $0).text })
+        strings.append(CombatCallout.forKillStreak(2, stolenPercent: 16.0, id: 9).text)
         strings.append(CombatCallout.forBigCapture(percentGain: 4.0, id: 10).text)
         strings.append(CombatCallout.forBigCapture(percentGain: 10.0, id: 11).text)
         strings.append(contentsOf: SkinCatalog.all.map(\.name))

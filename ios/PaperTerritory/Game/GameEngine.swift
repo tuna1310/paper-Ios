@@ -369,16 +369,19 @@ private extension GameEngine {
         victim.isAlive = false
         victim.trail.clear()
         victim.trailWorldPoints.removeAll(keepingCapacity: true)
-        grid.clearTerritory(for: victim.id)
 
         if let killer = creditKiller(for: event, victimId: victim.id) {
+            let stolenCells = grid.transferTerritory(from: victim.id, to: killer.id)
             killer.kills += 1
             if !killer.isBot {
                 killStreak = (elapsedTime - lastPlayerKillTime <= 8.0) ? (killStreak + 1) : 1
                 lastPlayerKillTime = elapsedTime
                 calloutSeq += 1
-                latestCallout = CombatCallout.forKillStreak(killStreak, id: calloutSeq)
+                let stolenPct = (Double(stolenCells) / Double(max(1, grid.totalPlayableCells))) * 100.0
+                latestCallout = CombatCallout.forKillStreak(killStreak, stolenPercent: stolenPct, id: calloutSeq)
             }
+        } else {
+            grid.clearTerritory(for: victim.id)
         }
 
         if victim.isBot {
