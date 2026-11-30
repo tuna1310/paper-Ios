@@ -33,7 +33,11 @@ struct ShopView: View {
     @State private var selectedCategory: SkinCategory?
     @State private var pendingOffer: StoreOffer?
 
-    private let skinColumns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private let skinColumns = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
 
     private var displayedSkins: [SkinDefinition] {
         guard let category = selectedCategory else {
@@ -165,45 +169,44 @@ struct ShopView: View {
         let owned = store.profile.ownedSkinIds.contains(skin.id)
         let equipped = store.profile.equippedSkinId == skin.id
 
-        return VStack(spacing: 8) {
-            HStack {
-                Text(skin.rarity.displayName.uppercased())
-                    .font(.system(size: 9, weight: .black, design: .rounded))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color(hex: skin.rarity.badgeHex)))
-                Spacer()
+        return VStack(spacing: 6) {
+            ZStack(alignment: .bottomTrailing) {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(
+                        equipped
+                            ? Color(hex: 0xBA_E6_FD)
+                            : (owned ? Color(hex: 0x38_BD_F8).opacity(0.65) : Color(hex: 0x1D_4E_D8).opacity(0.75))
+                    )
+                    .frame(height: 82)
+                    .overlay(
+                        SkinAvatarView(skin: skin, size: 46)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(equipped ? Color.white : Color.white.opacity(0.45), lineWidth: equipped ? 3 : 1.5)
+                    )
+
                 if equipped {
                     Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 20, weight: .bold))
                         .foregroundColor(Color(hex: 0x22_C5_5E))
+                        .background(Circle().fill(Color.white).padding(2))
+                        .offset(x: 4, y: 4)
                 }
             }
 
-            SkinAvatarView(skin: skin, size: 54)
-
             Text(skin.name)
-                .font(.system(size: 14, weight: .black, design: .rounded))
+                .font(.system(size: 11, weight: .black, design: .rounded))
                 .foregroundColor(.white)
                 .lineLimit(1)
 
-            HStack(spacing: 4) {
-                Image(systemName: skin.trailEffect.iconName)
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundColor(Color(hex: skin.trailEffect.tintHex))
-                Text(skin.trailEffect.displayName)
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.76))
-                    .lineLimit(1)
-            }
-
             skinActionButton(skin: skin, owned: owned, equipped: equipped)
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.12)))
+        .padding(7)
+        .background(RoundedRectangle(cornerRadius: 18).fill(Color(hex: 0x0E_5E_C7).opacity(0.72)))
         .overlay(
             RoundedRectangle(cornerRadius: 18)
-                .stroke(equipped ? Color(hex: 0x22_C5_5E) : Color.white.opacity(0.25), lineWidth: equipped ? 2.5 : 1)
+                .stroke(equipped ? Color(hex: 0xFA_CC_15) : Color.white.opacity(0.3), lineWidth: equipped ? 2 : 1)
         )
     }
 
@@ -212,10 +215,11 @@ struct ShopView: View {
             handleSkinTap(skin, owned: owned)
         } label: {
             Text(skinButtonLabel(skin: skin, owned: owned, equipped: equipped))
-                .font(.system(size: 12, weight: .black, design: .rounded))
+                .font(.system(size: 10, weight: .black, design: .rounded))
                 .foregroundColor(.white)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
+                .padding(.vertical, 6)
                 .background(Capsule().fill(skinButtonColor(skin: skin, owned: owned, equipped: equipped)))
         }
     }

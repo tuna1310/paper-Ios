@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Paper.io 2-style in-match HUD overlay showing territory % bar (or Red vs Blue Team bar),
-/// kill badge, Top 5 leaderboard, floating combat callouts, pause modal, and Revive/Summary overlay.
+/// Authentic Paper.io 2 in-match HUD matching the original app:
+/// top-center progress bar + star crest, top-left white kill pill, compact top-right Top 3 bars,
+/// bold arcade combat callouts, and Heart Countdown Revive / Country Fill overlay.
 struct HudOverlayView: View {
     let hudState: ArenaHUDState
     var rewardSummary: MatchRewardBreakdown?
@@ -24,7 +25,7 @@ struct HudOverlayView: View {
                 }
 
                 HStack(alignment: .top) {
-                    leftActionCluster
+                    leftKillAndPauseCluster
                     Spacer()
                     leaderboardStack
                 }
@@ -35,16 +36,9 @@ struct HudOverlayView: View {
                 }
 
                 Spacer()
-
-                if hudState.gameState == .playing {
-                    Text("Drag anywhere to steer 360°")
-                        .font(.system(size: 12, weight: .black, design: .rounded))
-                        .foregroundColor(Color(hex: 0x0C_4A_6E).opacity(0.65))
-                        .padding(.bottom, 16)
-                }
             }
             .padding(.horizontal, 14)
-            .padding(.top, 12)
+            .padding(.top, 10)
 
             matchStateOverlay
         }
@@ -92,7 +86,7 @@ struct HudOverlayView: View {
 
     private func handleCalloutChanged() {
         guard let next = hudState.latestCallout else { return }
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.65)) {
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.62)) {
             activeCallout = next
         }
         let shownId = next.id
@@ -108,14 +102,14 @@ struct HudOverlayView: View {
 
     private func calloutBanner(_ callout: CombatCallout) -> some View {
         Text(callout.text)
-            .font(.system(size: 24, weight: .black, design: .rounded))
-            .foregroundColor(.white)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 7)
-            .background(Capsule().fill(Color(hex: callout.accentHex)))
-            .overlay(Capsule().stroke(Color.white, lineWidth: 2.5))
-            .shadow(color: Color.black.opacity(0.32), radius: 6, y: 3)
-            .padding(.top, 8)
+            .font(.system(size: 30, weight: .black, design: .rounded))
+            .foregroundColor(Color(hex: 0xFF_F1_4A))
+            .shadow(color: Color(hex: 0x17_2C_78), radius: 0, x: 2, y: 2)
+            .shadow(color: Color(hex: 0x17_2C_78), radius: 0, x: -2, y: -2)
+            .shadow(color: Color(hex: 0x17_2C_78), radius: 0, x: 2, y: -2)
+            .shadow(color: Color(hex: 0x17_2C_78), radius: 0, x: -2, y: 2)
+            .shadow(color: Color.black.opacity(0.35), radius: 6, y: 4)
+            .padding(.top, 10)
     }
 
     private func teamBattleTopBar(_ score: TeamScoreSnapshot) -> some View {
@@ -164,118 +158,131 @@ struct HudOverlayView: View {
     }
 
     private var topProgressBar: some View {
-        HStack(spacing: 8) {
+        ZStack(alignment: .trailing) {
             GeometryReader { geo in
                 let target = max(1.0, hudState.targetPercentage)
                 let fraction = CGFloat(min(1.0, max(0.0, hudState.percentage / target)))
-                let barColors = [Color(hex: playerSkinHex), Color(hex: 0xFA_CC_15)]
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color(hex: 0x1E_3A_8A))
-                        .overlay(Capsule().stroke(Color.white, lineWidth: 2.2))
+                        .fill(Color(hex: 0x3B_4D_A0))
+                        .overlay(Capsule().stroke(Color(hex: 0x17_2C_78), lineWidth: 2.5))
 
                     Capsule()
-                        .fill(LinearGradient(colors: barColors, startPoint: .leading, endPoint: .trailing))
-                        .frame(width: max(28, geo.size.width * fraction))
-                        .padding(2)
+                        .fill(Color(hex: playerSkinHex))
+                        .frame(width: max(26, (geo.size.width - 14) * fraction))
+                        .padding(2.5)
 
-                    Text(progressBarLabel())
-                        .font(.system(size: 13, weight: .black, design: .rounded))
+                    Text("\(Int(hudState.percentage.rounded()))%")
+                        .font(.system(size: 14, weight: .black, design: .rounded))
                         .foregroundColor(.white)
-                        .lineLimit(1)
+                        .shadow(color: Color(hex: 0x17_2C_78), radius: 1, y: 1)
                         .frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 28)
+            .frame(height: 24)
+            .padding(.trailing, 16)
 
-            Image(systemName: "star.fill")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundColor(Color(hex: 0xFA_CC_15))
-                .padding(7)
-                .background(Circle().fill(Color(hex: 0x1E_3A_8A)))
-                .overlay(Circle().stroke(Color.white, lineWidth: 2))
-        }
-    }
-
-    private func progressBarLabel() -> String {
-        let pctText = L10n.percentageText(hudState.percentage)
-        if let stage = hudState.stageTitle {
-            return "\(stage) • \(pctText)"
-        }
-        return pctText
-    }
-
-    private var leftActionCluster: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "flame.fill")
-                    .foregroundColor(Color(hex: 0xEF_44_44))
-                Text("\(hudState.kills)")
-                    .font(.system(size: 15, weight: .black, design: .rounded))
-                    .foregroundColor(Color(hex: 0x0F_17_2A))
+            ZStack {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 34, height: 34)
+                    .overlay(Circle().stroke(Color(hex: 0x17_2C_78), lineWidth: 2.2))
+                Image(systemName: "star.fill")
+                    .font(.system(size: 17, weight: .black))
+                    .foregroundColor(Color(hex: 0xFA_CC_15))
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Capsule().fill(Color.white.opacity(0.95)))
-            .overlay(Capsule().stroke(Color(hex: 0x1E_3A_8A), lineWidth: 1.8))
+        }
+        .padding(.horizontal, 18)
+    }
+
+    private var leftKillAndPauseCluster: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 32, height: 32)
+                        .overlay(Circle().stroke(Color(hex: 0x3B_82_F6), lineWidth: 2))
+                    Image(systemName: "bolt.circle.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(Color(hex: 0x1E_3A_8A))
+                }
+
+                Text("\(hudState.kills)")
+                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .foregroundColor(Color(hex: 0x1E_3A_8A))
+                    .padding(.trailing, 10)
+            }
+            .padding(2)
+            .background(Capsule().fill(Color.white.opacity(0.96)))
+            .overlay(Capsule().stroke(Color(hex: 0x93_C5_FD), lineWidth: 2))
+            .shadow(color: Color.black.opacity(0.14), radius: 4, y: 2)
 
             Button(action: onTogglePause) {
                 Image(systemName: hudState.gameState == .paused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white)
-                    .padding(10)
-                    .background(Circle().fill(Color(hex: 0x1D_4E_D8)))
-                    .overlay(Circle().stroke(Color.white, lineWidth: 1.8))
+                    .font(.system(size: 13, weight: .black))
+                    .foregroundColor(Color(hex: 0x1E_3A_8A))
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Color.white.opacity(0.92)))
+                    .overlay(Circle().stroke(Color(hex: 0x93_C5_FD), lineWidth: 2))
             }
         }
     }
 
     private var leaderboardStack: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            ForEach(hudState.leaderboard.topFive.prefix(4)) { entry in
+        let topThree = Array(hudState.leaderboard.topFive.prefix(3))
+        let playerExtra = hudState.leaderboard.topFive.dropFirst(3).first(where: \.isPlayer)
+            ?? hudState.leaderboard.playerOutsideTopFive
+        return VStack(alignment: .trailing, spacing: 6) {
+            ForEach(topThree) { entry in
                 leaderboardRow(entry)
             }
 
-            if let playerExtra = hudState.leaderboard.playerOutsideTopFive {
+            if let playerExtra {
                 leaderboardRow(playerExtra)
             }
         }
     }
 
     private func leaderboardRow(_ entry: LeaderboardEntry) -> some View {
-        HStack(spacing: 5) {
-            if entry.rank == 1 {
-                Image(systemName: "crown.fill")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(Color(hex: 0xFA_CC_15))
-            } else {
-                Text("#\(entry.rank)")
-                    .font(.system(size: 10, weight: .black, design: .rounded))
-                    .foregroundColor(.white)
+        HStack(spacing: 6) {
+            ZStack(alignment: .top) {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.white)
+                    .frame(width: 28, height: 28)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color(hex: entry.colorHex), lineWidth: 2)
+                    )
+                Circle()
+                    .fill(Color(hex: entry.colorHex))
+                    .frame(width: 14, height: 14)
+                    .offset(y: 7)
+                if entry.rank == 1 {
+                    Image(systemName: "crown.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(Color(hex: 0xFA_CC_15))
+                        .offset(y: -8)
+                }
             }
 
-            Circle()
-                .fill(Color(hex: entry.colorHex))
-                .frame(width: 9, height: 9)
-                .overlay(Circle().stroke(Color.white, lineWidth: 1))
-
-            Text(entry.name)
-                .font(.system(size: 11, weight: entry.isPlayer ? .black : .bold, design: .rounded))
+            Text(String(format: "%.2f%%", entry.percentage))
+                .font(.system(size: 14, weight: .black, design: .rounded))
                 .foregroundColor(.white)
-                .lineLimit(1)
-                .frame(width: 52, alignment: .leading)
-
-            Text(L10n.percentageText(entry.percentage))
-                .font(.system(size: 11, weight: .black, design: .rounded))
-                .foregroundColor(.white)
-                .frame(width: 44, alignment: .trailing)
+                .shadow(color: Color.black.opacity(0.25), radius: 1, y: 1)
+                .frame(minWidth: 56, alignment: .trailing)
+                .padding(.trailing, 8)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Capsule().fill(Color(hex: entry.colorHex).opacity(entry.isPlayer ? 0.96 : 0.85)))
-        .overlay(
-            Capsule().stroke(Color.white, lineWidth: entry.isPlayer ? 2.2 : 1.2)
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 11)
+                .fill(Color(hex: entry.colorHex))
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11)
+                .stroke(Color.white, lineWidth: entry.isPlayer ? 2.5 : 1.5)
+        )
+        .shadow(color: Color.black.opacity(0.18), radius: 3, y: 2)
     }
 
     private var pauseOverlay: some View {
@@ -287,36 +294,37 @@ struct HudOverlayView: View {
             HStack(spacing: 12) {
                 Button(action: onTogglePause) {
                     Text(L10n.resumeButton)
-                        .font(.system(size: 15, weight: .black, design: .rounded))
+                        .font(.system(size: 16, weight: .black, design: .rounded))
                         .foregroundColor(.white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 11)
                         .background(Capsule().fill(Color(hex: 0x22_C5_5E)))
-                        .overlay(Capsule().stroke(Color.white, lineWidth: 2))
+                        .overlay(Capsule().stroke(Color.white, lineWidth: 2.2))
                 }
 
                 Button(action: onRestart) {
                     Text(L10n.restartButton)
-                        .font(.system(size: 15, weight: .black, design: .rounded))
+                        .font(.system(size: 16, weight: .black, design: .rounded))
                         .foregroundColor(.white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 11)
                         .background(Capsule().fill(Color(hex: 0x25_63_EB)))
-                        .overlay(Capsule().stroke(Color.white, lineWidth: 2))
+                        .overlay(Capsule().stroke(Color.white, lineWidth: 2.2))
                 }
             }
 
             Button(action: onExitHome) {
                 Text("Home")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 8)
-                    .background(Capsule().fill(Color.white.opacity(0.22)))
+                    .font(.system(size: 15, weight: .black, design: .rounded))
+                    .foregroundColor(Color(hex: 0x0F_17_2A))
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 9)
+                    .background(Capsule().fill(Color.white))
             }
         }
         .padding(24)
-        .background(RoundedRectangle(cornerRadius: 24).fill(Color(hex: 0x02_84_C7).opacity(0.96)))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white, lineWidth: 2.5))
+        .background(RoundedRectangle(cornerRadius: 26).fill(Color(hex: 0x1D_8C_FF)))
+        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white, lineWidth: 3))
+        .shadow(color: Color.black.opacity(0.35), radius: 14, y: 6)
     }
 }

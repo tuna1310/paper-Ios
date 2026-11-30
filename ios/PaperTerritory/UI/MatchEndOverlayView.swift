@@ -33,7 +33,7 @@ struct MatchEndOverlayView: View {
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [Color(hex: 0x02_84_C7).opacity(0.92), Color(hex: 0x0F_17_2A).opacity(0.95)],
+                colors: [Color(hex: 0x38_BD_F8), Color(hex: 0x1D_8C_FF), Color(hex: 0x00_72_E5)],
                 startPoint: .top,
                 endPoint: .bottom
             )
