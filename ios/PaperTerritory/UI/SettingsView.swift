@@ -31,30 +31,9 @@ struct SettingsView: View {
                         )
 
                     VStack(spacing: 12) {
-                        settingRow(title: "Bot Difficulty") {
-                            Picker("Bot Difficulty", selection: $draft.botDifficulty) {
-                                Text("Easy").tag(BotDifficulty.easy)
-                                Text("Normal").tag(BotDifficulty.normal)
-                                Text("Hard").tag(BotDifficulty.hard)
-                            }
-                            .pickerStyle(.segmented)
-                        }
-
-                        settingRow(title: "Arena Border") {
-                            Picker("Arena Border", selection: $draft.edgeRule) {
-                                Text("Smooth Glide").tag(EdgeRule.block)
-                                Text("Eliminate").tag(EdgeRule.die)
-                            }
-                            .pickerStyle(.segmented)
-                        }
-
-                        settingRow(title: "Head-On Clash") {
-                            Picker("Head-On Clash", selection: $draft.headOnRule) {
-                                Text("Larger Wins").tag(HeadOnRule.largerTerritoryWins)
-                                Text("Both Out").tag(HeadOnRule.bothDie)
-                            }
-                            .pickerStyle(.segmented)
-                        }
+                        settingRow(title: "Bot Difficulty", content: botDifficultyPicker)
+                        settingRow(title: "Arena Border", content: arenaBorderPicker)
+                        settingRow(title: "Head-On Clash", content: headOnClashPicker)
 
                         HStack {
                             Text("Arena Bots: \(draft.botCount)")
@@ -113,12 +92,37 @@ struct SettingsView: View {
         }
     }
 
-    private func settingRow<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+    private var botDifficultyPicker: some View {
+        Picker("Bot Difficulty", selection: $draft.botDifficulty) {
+            Text("Easy").tag(BotDifficulty.easy)
+            Text("Normal").tag(BotDifficulty.normal)
+            Text("Hard").tag(BotDifficulty.hard)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var arenaBorderPicker: some View {
+        Picker("Arena Border", selection: $draft.edgeRule) {
+            Text("Smooth Glide").tag(EdgeRule.block)
+            Text("Eliminate").tag(EdgeRule.die)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var headOnClashPicker: some View {
+        Picker("Head-On Clash", selection: $draft.headOnRule) {
+            Text("Larger Wins").tag(HeadOnRule.largerTerritoryWins)
+            Text("Both Out").tag(HeadOnRule.bothDie)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private func settingRow(title: String, content: some View) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(.system(size: 13, weight: .black, design: .rounded))
                 .foregroundColor(Color(hex: 0x0F_17_2A))
-            content()
+            content
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.white))
