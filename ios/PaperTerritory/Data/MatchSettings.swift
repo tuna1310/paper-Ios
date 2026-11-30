@@ -9,7 +9,7 @@ struct MatchSettings: Codable, Equatable, Sendable {
 
     static let `default` = MatchSettings(
         botDifficulty: .normal,
-        edgeRule: .die,
+        edgeRule: .block,
         headOnRule: .largerTerritoryWins,
         botCount: GameConfig.defaultBotCount
     )

@@ -70,6 +70,41 @@ struct GridPoint: Hashable, Sendable {
     let gy: Int
 }
 
+/// Continuous grid-space world point for silky 360-degree curved ribbon rendering.
+struct WorldPoint: Equatable, Sendable {
+    let x: Double
+    let y: Double
+}
+
+/// Floating combat or big-claim callout banner triggered during live matches.
+struct CombatCallout: Equatable, Sendable {
+    let id: Int
+    let text: String
+    let accentHex: UInt32
+
+    static func forKillStreak(_ streak: Int, id: Int) -> CombatCallout {
+        switch streak {
+        case 1:
+            return CombatCallout(id: id, text: "NICE KILL!", accentHex: 0x22_C5_5E)
+        case 2:
+            return CombatCallout(id: id, text: "DOUBLE KILL!", accentHex: 0xFA_CC_15)
+        case 3:
+            return CombatCallout(id: id, text: "TRIPLE KILL!", accentHex: 0xF9_73_16)
+        case 4:
+            return CombatCallout(id: id, text: "MULTI KILL!", accentHex: 0xEC_48_99)
+        default:
+            return CombatCallout(id: id, text: "UNSTOPPABLE!", accentHex: 0xA8_55_F7)
+        }
+    }
+
+    static func forBigCapture(percentGain: Double, id: Int) -> CombatCallout {
+        if percentGain >= 8.0 {
+            return CombatCallout(id: id, text: "LEGENDARY CLAIM!", accentHex: 0xFA_CC_15)
+        }
+        return CombatCallout(id: id, text: "GREAT CLAIM!", accentHex: 0x38_BD_F8)
+    }
+}
+
 /// Inclusive axis-aligned bounding rectangle in grid cell coordinates.
 struct GridRect: Equatable, Sendable {
     var minX: Int

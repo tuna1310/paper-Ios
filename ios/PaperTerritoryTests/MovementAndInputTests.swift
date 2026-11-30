@@ -96,4 +96,37 @@ final class MovementAndInputTests: XCTestCase {
         let outcome = entity.advance(by: 5.0, grid: grid, edgeRule: .die)
         XCTAssertTrue(outcome.hitBoundary)
     }
+
+    func testFreeAngle360SteeringCurvesSmoothlyAndCapturesDiagonalLoop() {
+        let engine = GameEngine(gridWidth: 80, gridHeight: 80, seed: 0x3600_ABCD)
+        let initialCells = engine.grid.countCells(for: engine.player.id)
+
+        // Steer smoothly through a full 360-degree diagonal diamond loop (45 -> 135 -> 225 -> 315 deg).
+        engine.steerPlayer(angleRadians: .pi / 4.0)
+        for _ in 0..<24 {
+            engine.tick()
+        }
+        XCTAssertTrue(engine.player.usesFreeAngleSteering)
+        XCTAssertFalse(engine.player.trailWorldPoints.isEmpty)
+        XCTAssertEqual(engine.player.headingRadians, .pi / 4.0, accuracy: 0.25)
+
+        engine.steerPlayer(angleRadians: 3.0 * .pi / 4.0)
+        for _ in 0..<28 {
+            engine.tick()
+        }
+
+        engine.steerPlayer(angleRadians: -3.0 * .pi / 4.0)
+        for _ in 0..<32 {
+            engine.tick()
+        }
+
+        engine.steerPlayer(angleRadians: -.pi / 4.0)
+        for _ in 0..<32 {
+            engine.tick()
+        }
+
+        XCTAssertTrue(engine.isPlaying)
+        XCTAssertTrue(engine.player.isAlive)
+        XCTAssertGreaterThan(engine.grid.countCells(for: engine.player.id), initialCells)
+    }
 }

@@ -17,6 +17,10 @@ final class GameEngine {
     private(set) var peakTerritoryPercentage: Double = 0
     private(set) var recentEvents: [CollisionEvent] = []
     private(set) var didReviveThisMatch = false
+    private(set) var latestCallout: CombatCallout?
+    private var calloutSeq = 0
+    private var killStreak = 0
+    private var lastPlayerKillTime: Double = -10.0
 
     var remainingTimeSeconds: Double? {
         guard let limit = modeConfig.timeLimitSeconds else { return nil }
@@ -81,6 +85,9 @@ final class GameEngine {
         grid.reset()
         elapsedTime = 0
         didReviveThisMatch = false
+        latestCallout = nil
+        killStreak = 0
+        lastPlayerKillTime = -10.0
         recentEvents.removeAll(keepingCapacity: true)
 
         let centerX = grid.width / 2
@@ -161,6 +168,12 @@ final class GameEngine {
         return player.enqueueTurn(direction)
     }
 
+    /// Steers the human player smoothly in any 360-degree angle (radians) with zero grid stutter.
+    func steerPlayer(angleRadians: Double) {
+        guard gameState == .playing, player.isAlive else { return }
+        player.setSteerAngle(angleRadians)
+    }
+
     func tick(dt: Double = GameConfig.fixedTimestepSeconds) {
         guard gameState == .playing else { return }
         guard player.isAlive else {
@@ -230,8 +243,10 @@ final class GameEngine {
         }
         return nil
     }
+}
 
-    private func spawnMatchBots(centerX: Int, centerY: Int) {
+private extension GameEngine {
+    func spawnMatchBots(centerX: Int, centerY: Int) {
         bots.removeAll(keepingCapacity: true)
         let botCount = settings.clampedBotCount
         var availableNames = GameConfig.botNames.shuffled(using: &rng)
@@ -268,13 +283,13 @@ final class GameEngine {
         }
     }
 
-    private func resolvedBotTeam(index: Int) -> TeamSide? {
+    func resolvedBotTeam(index: Int) -> TeamSide? {
         guard let playerTeam = activePlayerTeam else { return nil }
         let rivalTeam: TeamSide = playerTeam == .blue ? .red : .blue
         return index.isMultiple(of: 2) ? rivalTeam : playerTeam
     }
 
-    private func evaluateEndConditions(currentPercentage: Double) {
+    func evaluateEndConditions(currentPercentage: Double) {
         guard gameState == .playing else { return }
         if let teamScore = teamScoreSnapshot() {
             evaluateTeamEndCondition(teamScore)
@@ -285,7 +300,7 @@ final class GameEngine {
         }
     }
 
-    private func evaluateTeamEndCondition(_ teamScore: TeamScoreSnapshot) {
+    func evaluateTeamEndCondition(_ teamScore: TeamScoreSnapshot) {
         if teamScore.playerPercentage >= modeConfig.victoryPercentage {
             gameState = .victory
             return
@@ -301,7 +316,7 @@ final class GameEngine {
         }
     }
 
-    private func advanceEntities(dt: Double) {
+    func advanceEntities(dt: Double) {
         if previousCellsBuffer.count != entities.count {
             previousCellsBuffer = Array(repeating: GridPoint(gx: 0, gy: 0), count: entities.count)
             stepOutcomesBuffer = Array(repeating: EntityStepOutcome(), count: entities.count)
@@ -319,8 +334,19 @@ final class GameEngine {
                     by: distance,
                     grid: grid,
                     edgeRule: settings.edgeRule
-                ) { [floodFill, grid] closedEntity in
-                    floodFill.closeLoopAndCapture(grid: grid, entity: closedEntity)
+                ) { [weak self, floodFill, grid] closedEntity in
+                    let capture = floodFill.closeLoopAndCapture(grid: grid, entity: closedEntity)
+                    if !closedEntity.isBot {
+                        let denom = Double(max(1, grid.totalPlayableCells))
+                        let gainPct = (Double(capture.capturedCellCount) / denom) * 100.0
+                        if gainPct >= 3.0, let self {
+                            self.calloutSeq += 1
+                            self.latestCallout = CombatCallout.forBigCapture(
+                                percentGain: gainPct,
+                                id: self.calloutSeq
+                            )
+                        }
+                    }
                 }
             } else {
                 stepOutcomesBuffer[idx] = EntityStepOutcome()
@@ -328,24 +354,31 @@ final class GameEngine {
         }
     }
 
-    private func hasReachedVictoryTarget(currentPercentage: Double) -> Bool {
+    func hasReachedVictoryTarget(currentPercentage: Double) -> Bool {
         if modeConfig.victoryPercentage >= 100.0 {
             return grid.countCells(for: player.id) >= grid.totalPlayableCells
         }
         return currentPercentage >= modeConfig.victoryPercentage
     }
 
-    private func applyElimination(_ event: CollisionEvent) {
+    func applyElimination(_ event: CollisionEvent) {
         guard let victim = entities.first(where: { $0.id == event.victimId }), victim.isAlive else {
             return
         }
 
         victim.isAlive = false
         victim.trail.clear()
+        victim.trailWorldPoints.removeAll(keepingCapacity: true)
         grid.clearTerritory(for: victim.id)
 
         if let killer = creditKiller(for: event, victimId: victim.id) {
             killer.kills += 1
+            if !killer.isBot {
+                killStreak = (elapsedTime - lastPlayerKillTime <= 8.0) ? (killStreak + 1) : 1
+                lastPlayerKillTime = elapsedTime
+                calloutSeq += 1
+                latestCallout = CombatCallout.forKillStreak(killStreak, id: calloutSeq)
+            }
         }
 
         if victim.isBot {
@@ -358,7 +391,7 @@ final class GameEngine {
         }
     }
 
-    private func creditKiller(for event: CollisionEvent, victimId: UInt8) -> Entity? {
+    func creditKiller(for event: CollisionEvent, victimId: UInt8) -> Entity? {
         let isValidCredit = event.reason != .headOnMutual && event.killerId != victimId
         let candidate = event.killerId.flatMap { killerId in
             entities.first(where: { $0.id == killerId })

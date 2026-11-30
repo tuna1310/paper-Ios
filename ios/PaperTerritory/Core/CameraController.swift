@@ -17,12 +17,12 @@ struct CameraController: Sendable {
         viewportSize: CGSize,
         dt: Double
     ) {
-        let stepFactor = min(1.0, GameConfig.cameraLerpFactor * CGFloat(dt * 60.0))
+        let stepFactor = CGFloat(1.0 - exp(-11.0 * dt))
         position.x += (target.x - position.x) * stepFactor
         position.y += (target.y - position.y) * stepFactor
 
         let targetScale = desiredScale(territoryPercent: territoryPercent, viewportSize: viewportSize)
-        scale += (targetScale - scale) * min(1.0, stepFactor * 0.5)
+        scale += (targetScale - scale) * CGFloat(1.0 - exp(-5.0 * dt))
     }
 
     private func desiredScale(territoryPercent: Double, viewportSize: CGSize) -> CGFloat {

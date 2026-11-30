@@ -1,6 +1,6 @@
 import Foundation
 
-/// Outcome produced while advancing an entity along grid cell centers during a simulation step.
+/// Outcome produced while advancing an entity during a fixed simulation step.
 struct EntityStepOutcome: Sendable {
     var hitBoundary: Bool = false
     var enteredSelfTrail: Bool = false
@@ -8,7 +8,8 @@ struct EntityStepOutcome: Sendable {
     var enteredNewCell: Bool = false
 }
 
-/// Playable or AI-controlled square block entity moving across the 120x120 grid.
+/// Playable or AI-controlled entity supporting both butter-smooth 360-degree continuous steering
+/// and deterministic 4-directional cell-center movement (for keyboard and bot navigation).
 final class Entity {
     let id: UInt8
     var name: String
@@ -20,9 +21,13 @@ final class Entity {
     var posX: Double
     var posY: Double
     var direction: Direction
+    var headingRadians: Double
+    var targetHeadingRadians: Double?
+    var usesFreeAngleSteering = false
     var speedCellsPerSecond: Double
     var inputQueue = InputQueue()
     let trail: Trail
+    var trailWorldPoints: [WorldPoint] = []
 
     var isAlive: Bool = true
     var kills: Int = 0
@@ -57,16 +62,28 @@ final class Entity {
         self.posX = Double(spawn.gx) + 0.5
         self.posY = Double(spawn.gy) + 0.5
         self.direction = initialDirection
+        self.headingRadians = initialDirection.angleRadians
         self.speedCellsPerSecond = speedCellsPerSecond
         self.trail = Trail(gridWidth: gridSize, gridHeight: gridSize)
+        self.trailWorldPoints.reserveCapacity(512)
     }
 
     @discardableResult
     func enqueueTurn(_ newDirection: Direction) -> Bool {
-        inputQueue.enqueue(newDirection, currentDirection: direction)
+        usesFreeAngleSteering = false
+        targetHeadingRadians = nil
+        return inputQueue.enqueue(newDirection, currentDirection: direction)
     }
 
-    /// Advances continuous position across grid cell centers, applying buffered turns cleanly at cell centers.
+    /// Engages smooth 360-degree continuous steering toward the requested angle in radians.
+    func setSteerAngle(_ radians: Double) {
+        usesFreeAngleSteering = true
+        targetHeadingRadians = radians
+        inputQueue.clear()
+    }
+
+    /// Advances continuous position across the arena, supporting both 360-degree free-angle steering
+    /// and classic cell-center 4-way movement.
     func advance(
         by distanceCells: Double,
         grid: GridMap,
@@ -76,13 +93,55 @@ final class Entity {
         var outcome = EntityStepOutcome()
         guard isAlive, distanceCells > 0 else { return outcome }
 
+        if usesFreeAngleSteering {
+            advanceFreeAngle(
+                by: distanceCells,
+                grid: grid,
+                edgeRule: edgeRule,
+                outcome: &outcome,
+                onLoopClosure: onLoopClosure
+            )
+            return outcome
+        }
+
+        headingRadians = direction.angleRadians
+        advanceCardinal(
+            by: distanceCells,
+            grid: grid,
+            edgeRule: edgeRule,
+            outcome: &outcome,
+            onLoopClosure: onLoopClosure
+        )
+        return outcome
+    }
+
+    func resetForRespawn(spawnCellX: Int, spawnCellY: Int, initialDirection: Direction) {
+        posX = Double(spawnCellX) + 0.5
+        posY = Double(spawnCellY) + 0.5
+        direction = initialDirection
+        headingRadians = initialDirection.angleRadians
+        targetHeadingRadians = nil
+        usesFreeAngleSteering = false
+        inputQueue.clear()
+        trail.clear()
+        trailWorldPoints.removeAll(keepingCapacity: true)
+        isAlive = true
+        respawnTimer = 0
+    }
+
+    // MARK: - Deterministic 4-Directional Cardinal Movement
+
+    private func advanceCardinal(
+        by distanceCells: Double,
+        grid: GridMap,
+        edgeRule: EdgeRule,
+        outcome: inout EntityStepOutcome,
+        onLoopClosure: ((Entity) -> Void)?
+    ) {
         var remaining = distanceCells
         let epsilon = 1e-7
         var iterations = 0
 
-        // Only apply a queued turn before the first step if the entity starts at rest on a cell center;
-        // subsequent cell-center transitions pop turns inside processEnteredCellCenter so one center
-        // can never execute two queued turns on the same tick.
         applyQueuedTurnIfAtCenter(grid: grid, epsilon: epsilon)
 
         while remaining > 1e-9 && iterations < 256 {
@@ -107,7 +166,7 @@ final class Entity {
                     outcome: &outcome
                 )
                 if hitOrDone {
-                    return outcome
+                    return
                 }
                 continue
             }
@@ -122,22 +181,10 @@ final class Entity {
                 snapAxis(to: targetCenter)
                 outcome.enteredNewCell = true
                 if processEnteredCellCenter(grid: grid, outcome: &outcome, onLoopClosure: onLoopClosure) {
-                    return outcome
+                    return
                 }
             }
         }
-
-        return outcome
-    }
-
-    func resetForRespawn(spawnCellX: Int, spawnCellY: Int, initialDirection: Direction) {
-        posX = Double(spawnCellX) + 0.5
-        posY = Double(spawnCellY) + 0.5
-        direction = initialDirection
-        inputQueue.clear()
-        trail.clear()
-        isAlive = true
-        respawnTimer = 0
     }
 
     private func nextTargetCenter(coord: Double, currentCenter: Double, sign: Double, epsilon: Double) -> Double {
@@ -154,6 +201,7 @@ final class Entity {
         if let nextDir = inputQueue.popNextValid(currentDirection: direction) {
             snapToNearestCellCenter(grid: grid)
             direction = nextDir
+            headingRadians = nextDir.angleRadians
         }
     }
 
@@ -170,6 +218,7 @@ final class Entity {
             snapAxis(to: sign > 0 ? maxBound - 0.5 : 0.5)
             if let nextDir = inputQueue.popNextValid(currentDirection: direction) {
                 direction = nextDir
+                headingRadians = nextDir.angleRadians
                 return false
             }
             return true
@@ -193,30 +242,33 @@ final class Entity {
         outcome: inout EntityStepOutcome,
         onLoopClosure: ((Entity) -> Void)?
     ) -> Bool {
-        let gx = min(max(0, Int((posX - 0.5).rounded())), grid.width - 1)
-        let gy = min(max(0, Int((posY - 0.5).rounded())), grid.height - 1)
+        let gx = clampedCell(Int((posX - 0.5).rounded()), limit: grid.width)
+        let gy = clampedCell(Int((posY - 0.5).rounded()), limit: grid.height)
 
         if grid.owner(at: gx, gy: gy) == id {
             if !trail.isEmpty {
                 outcome.closedLoop = true
                 onLoopClosure?(self)
+                trailWorldPoints.removeAll(keepingCapacity: true)
             }
         } else {
             // Paper.io 2 rule: crossing your own active trail is non-lethal.
             trail.append(gx: gx, gy: gy)
+            recordWorldTrailPointIfMoved()
         }
 
         if let nextDir = inputQueue.popNextValid(currentDirection: direction) {
             posX = Double(gx) + 0.5
             posY = Double(gy) + 0.5
             direction = nextDir
+            headingRadians = nextDir.angleRadians
         }
         return false
     }
 
     private func snapToNearestCellCenter(grid: GridMap) {
-        let gx = min(max(0, Int((posX - 0.5).rounded())), grid.width - 1)
-        let gy = min(max(0, Int((posY - 0.5).rounded())), grid.height - 1)
+        let gx = clampedCell(Int((posX - 0.5).rounded()), limit: grid.width)
+        let gy = clampedCell(Int((posY - 0.5).rounded()), limit: grid.height)
         posX = Double(gx) + 0.5
         posY = Double(gy) + 0.5
     }

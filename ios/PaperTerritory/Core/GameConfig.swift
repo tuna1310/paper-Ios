@@ -30,10 +30,14 @@ enum GameConfig {
         "Cleo", "Toby", "Iris", "Zane"
     ]
 
-    // MARK: - Movement & Turn Buffer
+    // MARK: - Movement & 360-Degree Steering
     static let turnQueueCapacity: Int = 2
     static let moveSpeedCellsPerSecond: Double = 9.5
+    static let turnSpeedRadiansPerSecond: Double = 9.2
+    static let freeAngleSubstepCells: Double = 0.30
     static let swipeThresholdPoints: CGFloat = 14.0
+    static let joystickDeadzonePoints: CGFloat = 6.0
+    static let joystickMaxRadiusPoints: CGFloat = 42.0
 
     // MARK: - Fixed Timestep Simulation
     static let fixedTimestepSeconds: Double = 1.0 / 60.0
@@ -50,11 +54,11 @@ enum GameConfig {
     static let minCameraZoomOut: CGFloat = 0.72
     static let maxCameraZoom: CGFloat = 1.15
 
-    // MARK: - Arena Visual Palette (RGBA Hex)
-    static let arenaFloorHex: UInt32 = 0xEB_F7_F0
-    static let arenaGridDotHex: UInt32 = 0xC6_E6_DF
-    static let arenaBorderHex: UInt32 = 0x80_CB_C4
-    static let arenaOuterBgHex: UInt32 = 0xCF_D8_DC
+    // MARK: - Arena Visual Palette (Paper.io 2 Bright Mint & Ocean Blue)
+    static let arenaFloorHex: UInt32 = 0xF0_FA_F8
+    static let arenaGridDotHex: UInt32 = 0xD2_EE_E9
+    static let arenaBorderHex: UInt32 = 0x38_BD_F8
+    static let arenaOuterBgHex: UInt32 = 0x67_E8_F9
 
     // MARK: - Economy, Missions & Chests
     static let goldPerPercent: Double = 6.0
@@ -68,7 +72,7 @@ enum GameConfig {
     static let dailyChestMaxDiamonds: Int = 1_000
     static let dailyChestMinGold: Int = 100
     static let dailyChestMinDiamonds: Int = 20
-    static let worldCountriesPerContinent: Int = 8
+    static let worldCountriesPerContinent: Int = 6
     static let worldStageArenaSize: Int = 76
 
     // MARK: - Hero Chest Costs (Diamonds)
