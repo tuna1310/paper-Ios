@@ -293,27 +293,36 @@ enum SkinCatalogExtras {
         )
     ]
 
-    // MARK: - 48 Country Flag Skins (Generated from WorldMapCatalog)
+    // MARK: - 48 Country Flag Skins (36 World Map Countries + 12 Bonus World Flags)
 
-    static let flagSkins: [SkinDefinition] = WorldMapCatalog.allCountries.enumerated().map { index, country in
-        let baseHex = preferredFlagBaseHex(country.flag)
-        let rarity: SkinRarity = index % 6 == 0 ? .epic : (index % 2 == 0 ? .rare : .common)
-        let price: SkinPrice = rarity == .epic
-            ? .diamonds(120 + (index % 4) * 30)
-            : .gold(450 + (index % 8) * 150)
-        let effect = TrailEffect.allCases[index % TrailEffect.allCases.count]
-        return SkinDefinition(
-            id: "flag_\(country.id)",
-            name: "\(country.name) Flag",
-            palette: derivedPalette(from: baseHex),
-            accentHex: country.flag.accentHex,
-            pattern: .flag,
-            rarity: rarity,
-            price: price,
-            category: .flags,
-            trailEffect: effect,
-            flagStyle: country.flag
-        )
+    static let flagSkins: [SkinDefinition] = buildAllFlagSkins()
+
+    private static func buildAllFlagSkins() -> [SkinDefinition] {
+        let mapItems = WorldMapCatalog.allCountries.map { BonusFlagSpec(id: $0.id, name: $0.name, flag: $0.flag) }
+        return buildFlagSkins(from: mapItems + WorldMapCatalog.bonusFlagSpecs)
+    }
+
+    private static func buildFlagSkins(from specs: [BonusFlagSpec]) -> [SkinDefinition] {
+        specs.enumerated().map { index, item in
+            let baseHex = preferredFlagBaseHex(item.flag)
+            let rarity: SkinRarity = index % 6 == 0 ? .epic : (index % 2 == 0 ? .rare : .common)
+            let price: SkinPrice = rarity == .epic
+                ? .diamonds(120 + (index % 4) * 30)
+                : .gold(450 + (index % 8) * 150)
+            let effect = TrailEffect.allCases[index % TrailEffect.allCases.count]
+            return SkinDefinition(
+                id: "flag_\(item.id)",
+                name: "\(item.name) Flag",
+                palette: derivedPalette(from: baseHex),
+                accentHex: item.flag.accentHex,
+                pattern: .flag,
+                rarity: rarity,
+                price: price,
+                category: .flags,
+                trailEffect: effect,
+                flagStyle: item.flag
+            )
+        }
     }
 
     // MARK: - 12 Seasonal Event Skins (6 Halloween + 6 Christmas)

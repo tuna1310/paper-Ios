@@ -62,7 +62,7 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [Color(hex: 0x0B_3B_8C), Color(hex: 0x09_1E_42)],
+                colors: [Color(hex: 0x38_BD_F8), Color(hex: 0x02_84_C7), Color(hex: 0x03_69_A1)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -124,7 +124,7 @@ struct ContentView: View {
             Spacer()
 
             CurrencyPillView(iconName: "circle.fill", iconHex: 0xFA_CC_15, amount: store.profile.gold)
-            CurrencyPillView(iconName: "diamond.fill", iconHex: 0x38_BD_F8, amount: store.profile.diamonds)
+            CurrencyPillView(iconName: "diamond.fill", iconHex: 0xF4_72_B6, amount: store.profile.diamonds)
 
             Button {
                 showSettings = true
@@ -146,7 +146,9 @@ struct ContentView: View {
         case .play:
             HomeView(
                 store: store,
-                onPlayClassic: { activeSession = ActiveMatchSession(launch: .classic) },
+                onPlayActiveCountry: {
+                    activeSession = ActiveMatchSession(launch: .worldCountry(store.activeCountry))
+                },
                 onPlayTeamBattle: { side in activeSession = ActiveMatchSession(launch: .teamBattle(playerTeam: side)) },
                 onOpenWorld: { selectedTab = .world },
                 onOpenEvents: { showEvents = true },

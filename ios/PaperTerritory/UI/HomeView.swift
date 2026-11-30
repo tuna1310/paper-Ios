@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Main Paper.io 2-style Play lobby showcasing equipped skin, Daily Gift / Lucky Spin,
-/// Classic Arena, Red vs Blue Team Battles, World Conquest, and Seasonal Events.
+/// Bright Paper.io 2-style Play lobby showcasing the active country's cumulative land fill (0% -> 100%),
+/// floating 3D-style skin avatar, giant golden PLAY button, Team Battle, Seasonal Events, and Daily Rewards.
 struct HomeView: View {
     @ObservedObject var store: PlayerProfileStore
-    let onPlayClassic: () -> Void
+    let onPlayActiveCountry: () -> Void
     let onPlayTeamBattle: (TeamSide) -> Void
     let onOpenWorld: () -> Void
     let onOpenEvents: () -> Void
@@ -12,34 +12,138 @@ struct HomeView: View {
     let onOpenShop: () -> Void
 
     var body: some View {
-        ScrollView {
+        ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
-                titleBanner
-                dailyQuickStrip
-                avatarShowcaseCard
-                actionButtons
-                teamBattleStrip
-                quickStatsGrid
+                activeCountryHeader
+                countryHeroStage
+                primaryPlayCluster
+                dailyAndEventStrip
+                teamBattleCard
+                quickStatsRow
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 24)
+            .padding(.bottom, 22)
         }
     }
 
-    private var titleBanner: some View {
-        VStack(spacing: 4) {
-            Text(L10n.appTitle.uppercased())
-                .font(.system(size: 30, weight: .black, design: .rounded))
+    private var activeCountryHeader: some View {
+        let country = store.activeCountry
+        let continentName = WorldMapCatalog.continent(withId: country.continentId)?.name ?? "Asia"
+        let pct = store.countryProgress(for: country.id)
+        let fraction = CGFloat(min(1.0, max(0.0, pct / 100.0)))
+
+        return VStack(spacing: 6) {
+            Text("\(continentName.uppercased()) • \(country.name.uppercased())")
+                .font(.system(size: 15, weight: .black, design: .rounded))
                 .foregroundColor(.white)
-                .shadow(color: Color.black.opacity(0.35), radius: 4, y: 2)
-            Text("Conquer territory. Cut enemy trails. Rule the world.")
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundColor(.white.opacity(0.85))
+                .shadow(color: Color.black.opacity(0.25), radius: 2, y: 1)
+
+            HStack(spacing: 8) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color(hex: 0x0C_4A_6E).opacity(0.75))
+                            .overlay(Capsule().stroke(Color.white, lineWidth: 2))
+
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(hex: store.equippedSkin.palette.baseHex), Color(hex: 0xFA_CC_15)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(22, geo.size.width * fraction))
+                            .padding(2)
+
+                        Text("\(Int(pct.rounded()))%")
+                            .font(.system(size: 13, weight: .black, design: .rounded))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(width: 170, height: 26)
+
+                CountryFlagBadgeView(style: country.flag, width: 34, height: 22)
+            }
         }
         .padding(.top, 4)
     }
 
-    private var dailyQuickStrip: some View {
+    private var countryHeroStage: some View {
+        let country = store.activeCountry
+        let pct = store.countryProgress(for: country.id)
+
+        return VStack(spacing: 8) {
+            CountryLandSilhouetteView(
+                country: country,
+                progressPercent: pct,
+                fillHex: store.equippedSkin.palette.baseHex,
+                equippedSkin: store.equippedSkin,
+                width: 264,
+                height: 136
+            )
+
+            HStack(spacing: 10) {
+                Button(action: onOpenShop) {
+                    Label(
+                        "\(store.equippedSkin.name) (\(store.profile.ownedSkinIds.count)/\(SkinCatalog.all.count))",
+                        systemImage: "paintpalette.fill"
+                    )
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .foregroundColor(Color(hex: 0x0F_17_2A))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color.white.opacity(0.92)))
+                }
+
+                Button(action: onOpenWorld) {
+                    let cleared = store.profile.completedCountryIds.count
+                    let total = WorldMapCatalog.allCountries.count
+                    Label("Map \(cleared)/\(total)", systemImage: "globe.americas.fill")
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(Color(hex: 0x1D_4E_D8)))
+                        .overlay(Capsule().stroke(Color.white.opacity(0.8), lineWidth: 1.5))
+                }
+            }
+        }
+    }
+
+    private var primaryPlayCluster: some View {
+        VStack(spacing: 6) {
+            Button(action: onPlayActiveCountry) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(hex: 0xFE_F0_8A), Color(hex: 0xFA_CC_15), Color(hex: 0xEA_B3_08)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: 92, height: 92)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 4.5))
+                        .shadow(color: Color(hex: 0x0C_4A_6E).opacity(0.45), radius: 10, y: 6)
+
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 38, weight: .black))
+                        .foregroundColor(.white)
+                        .shadow(color: Color(hex: 0xA1_62_07).opacity(0.6), radius: 2, y: 2)
+                        .offset(x: 3)
+                }
+            }
+
+            Text("TAP TO CONQUER \(store.activeCountry.name.uppercased())")
+                .font(.system(size: 12, weight: .black, design: .rounded))
+                .foregroundColor(.white)
+                .shadow(color: Color.black.opacity(0.25), radius: 2, y: 1)
+        }
+    }
+
+    private var dailyAndEventStrip: some View {
         let giftReady = store.canClaimDailyLogin()
         let spinReady = store.canFreeSpinToday()
         return HStack(spacing: 10) {
@@ -47,7 +151,7 @@ struct HomeView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "gift.fill")
                         .foregroundColor(Color(hex: 0xFA_CC_15))
-                    Text(giftReady ? "Daily Gift Ready!" : "Daily Gift & Spin")
+                    Text(giftReady ? "Daily Gift!" : "Gift & Spin")
                         .font(.system(size: 12, weight: .black, design: .rounded))
                         .foregroundColor(.white)
                     if giftReady || spinReady {
@@ -55,136 +159,28 @@ struct HomeView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background(Capsule().fill(Color(hex: 0x4F_46_E5).opacity(0.85)))
-                .overlay(Capsule().stroke(Color.white.opacity(0.55), lineWidth: 1.2))
+                .padding(.vertical, 10)
+                .background(Capsule().fill(Color(hex: 0x4F_46_E5)))
+                .overlay(Capsule().stroke(Color.white.opacity(0.8), lineWidth: 1.5))
             }
 
             Button(action: onOpenEvents) {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkles")
-                        .foregroundColor(Color(hex: 0xFB_92_3C))
+                        .foregroundColor(Color(hex: 0xFD_E0_47))
                     Text("Seasonal Events")
                         .font(.system(size: 12, weight: .black, design: .rounded))
                         .foregroundColor(.white)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background(Capsule().fill(Color(hex: 0x93_33_EA).opacity(0.85)))
-                .overlay(Capsule().stroke(Color.white.opacity(0.55), lineWidth: 1.2))
+                .padding(.vertical, 10)
+                .background(Capsule().fill(Color(hex: 0x93_33_EA)))
+                .overlay(Capsule().stroke(Color.white.opacity(0.8), lineWidth: 1.5))
             }
         }
     }
 
-    private var avatarShowcaseCard: some View {
-        let skin = store.equippedSkin
-        let tier = store.currentRankTier
-        let rpProgress = RankTier.progressToNext(points: store.profile.rankPoints)
-
-        return VStack(spacing: 10) {
-            SkinAvatarView(skin: skin, size: 80)
-
-            Text(skin.name)
-                .font(.system(size: 19, weight: .black, design: .rounded))
-                .foregroundColor(.white)
-
-            HStack(spacing: 6) {
-                Image(systemName: skin.trailEffect.iconName)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(Color(hex: skin.trailEffect.tintHex))
-                Text(skin.trailEffect.displayName)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.82))
-            }
-
-            HStack(spacing: 8) {
-                RankBadgeView(tier: tier, compact: true)
-                Text("\(store.profile.rankPoints) RP")
-                    .font(.system(size: 13, weight: .black, design: .rounded))
-                    .foregroundColor(.white.opacity(0.9))
-            }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.18))
-                    Capsule()
-                        .fill(Color(hex: 0xFA_CC_15))
-                        .frame(width: max(12, geo.size.width * CGFloat(rpProgress)))
-                }
-            }
-            .frame(height: 8)
-            .padding(.horizontal, 18)
-
-            Button(action: onOpenShop) {
-                Label(
-                    "Skins (\(store.profile.ownedSkinIds.count)/\(SkinCatalog.all.count))",
-                    systemImage: "paintpalette.fill"
-                )
-                .font(.system(size: 13, weight: .black, design: .rounded))
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 7)
-                .background(Capsule().fill(Color.white.opacity(0.16)))
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 24).fill(Color.white.opacity(0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.32), lineWidth: 1.5))
-    }
-
-    private var actionButtons: some View {
-        VStack(spacing: 10) {
-            Button(action: onPlayClassic) {
-                HStack(spacing: 10) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 22, weight: .black))
-                    Text("PLAY CLASSIC")
-                        .font(.system(size: 22, weight: .black, design: .rounded))
-                }
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(
-                    Capsule().fill(
-                        LinearGradient(
-                            colors: [Color(hex: 0x22_C5_5E), Color(hex: 0x15_80_3D)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                )
-                .overlay(Capsule().stroke(Color.white, lineWidth: 2.5))
-                .shadow(color: Color.black.opacity(0.3), radius: 8, y: 4)
-            }
-
-            Button(action: onOpenWorld) {
-                let cleared = store.profile.completedCountryIds.count
-                let total = WorldMapCatalog.allCountries.count
-                HStack(spacing: 8) {
-                    Image(systemName: "globe.americas.fill")
-                        .font(.system(size: 17, weight: .bold))
-                    Text("WORLD CONQUEST (\(cleared)/\(total))")
-                        .font(.system(size: 15, weight: .black, design: .rounded))
-                }
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(
-                    Capsule().fill(
-                        LinearGradient(
-                            colors: [Color(hex: 0x25_63_EB), Color(hex: 0x1D_4E_D8)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                )
-                .overlay(Capsule().stroke(Color.white.opacity(0.8), lineWidth: 2))
-            }
-        }
-    }
-
-    private var teamBattleStrip: some View {
+    private var teamBattleCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "flag.2.crossed.fill")
@@ -195,17 +191,17 @@ struct HomeView: View {
                 Spacer()
                 Text("Wins: \(store.profile.teamWins)")
                     .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.75))
+                    .foregroundColor(.white.opacity(0.85))
             }
 
             HStack(spacing: 10) {
-                teamButton(title: "Join Blue Team", side: .blue, hex: 0x25_63_EB)
-                teamButton(title: "Join Red Team", side: .red, hex: 0xEF_44_44)
+                teamButton(title: "Blue Team", side: .blue, hex: 0x25_63_EB)
+                teamButton(title: "Red Team", side: .red, hex: 0xEF_44_44)
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.1)))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.24), lineWidth: 1.2))
+        .background(RoundedRectangle(cornerRadius: 18).fill(Color(hex: 0x0C_4A_6E).opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.45), lineWidth: 1.5))
     }
 
     private func teamButton(title: String, side: TeamSide, hex: UInt32) -> some View {
@@ -216,32 +212,35 @@ struct HomeView: View {
                 .font(.system(size: 13, weight: .black, design: .rounded))
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
+                .padding(.vertical, 9)
                 .background(Capsule().fill(Color(hex: hex)))
-                .overlay(Capsule().stroke(Color.white.opacity(0.75), lineWidth: 1.5))
+                .overlay(Capsule().stroke(Color.white, lineWidth: 1.5))
         }
     }
 
-    private var quickStatsGrid: some View {
+    private var quickStatsRow: some View {
         HStack(spacing: 10) {
-            statTile(title: "Best Area", value: L10n.percentageText(store.profile.bestPercentage))
+            statTile(title: "Best Match", value: L10n.percentageText(store.profile.bestPercentage))
             statTile(title: "Total Kills", value: "\(store.profile.totalKills)")
-            statTile(title: "Matches", value: "\(store.profile.matchesPlayed)")
+            statTile(
+                title: "Countries",
+                value: "\(store.profile.completedCountryIds.count)/\(WorldMapCatalog.allCountries.count)"
+            )
         }
     }
 
     private func statTile(title: String, value: String) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 3) {
             Text(title)
                 .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundColor(.white.opacity(0.72))
+                .foregroundColor(.white.opacity(0.82))
             Text(value)
-                .font(.system(size: 16, weight: .black, design: .rounded))
+                .font(.system(size: 15, weight: .black, design: .rounded))
                 .foregroundColor(.white)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.1)))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.2), lineWidth: 1))
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color(hex: 0x0C_4A_6E).opacity(0.48)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.35), lineWidth: 1))
     }
 }

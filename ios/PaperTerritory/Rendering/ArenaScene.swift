@@ -13,14 +13,15 @@ struct ArenaHUDState: Equatable, Sendable {
     var teamScore: TeamScoreSnapshot?
     var remainingSeconds: Int?
     var canRevive: Bool = false
+    var latestCallout: CombatCallout?
 
     var isPlaying: Bool {
         gameState == .playing
     }
 }
 
-/// High-performance SpriteKit scene hosting the single fixed-timestep loop,
-/// dirty-rect territory texture, pooled entities/trails, and direct touch steering.
+/// High-performance SpriteKit scene hosting the fixed-timestep loop, dirty-rect territory texture,
+/// smooth 360-degree floating virtual joystick, curved ribbon trails, and live corner mini-map.
 final class ArenaScene: SKScene {
     let engine: GameEngine
     private let territoryRenderer: TerritoryTextureRenderer
@@ -30,11 +31,16 @@ final class ArenaScene: SKScene {
     private var cameraController = CameraController()
     private let frameMetrics = FrameMetrics()
 
+    private let minimapContainer = SKNode()
+    private let minimapSprite: SKSpriteNode
+    private let minimapPlayerDot = SKShapeNode(circleOfRadius: 3.5)
+    private let minimapSize: CGFloat = 82
+
     private var entityPools: [UInt8: EntityVisualPool] = [:]
     private var accumulator: Double = 0
     private var lastUpdateTimestamp: TimeInterval = 0
     private var hudPublishTimer: Double = 0
-    private var touchStartPoint: CGPoint?
+    private var joystickAnchorInView: CGPoint?
     private var currentLeaderId: UInt8?
 
     var onHUDUpdate: ((ArenaHUDState) -> Void)?
@@ -57,6 +63,10 @@ final class ArenaScene: SKScene {
         self.territorySprite = SKSpriteNode(
             texture: territoryRenderer.texture,
             size: CGSize(width: worldWidth, height: worldHeight)
+        )
+        self.minimapSprite = SKSpriteNode(
+            texture: territoryRenderer.texture,
+            size: CGSize(width: minimapSize, height: minimapSize)
         )
         super.init(size: CGSize(width: 390, height: 844))
         self.scaleMode = .resizeFill
@@ -82,11 +92,17 @@ final class ArenaScene: SKScene {
         publishHUD(force: true)
     }
 
+    override func didChangeSize(_ oldSize: CGSize) {
+        super.didChangeSize(oldSize)
+        layoutMinimap()
+    }
+
     func restartMatch() {
         engine.resetMatch(autoStart: true)
         accumulator = 0
         lastUpdateTimestamp = 0
         hudPublishTimer = 0
+        joystickAnchorInView = nil
         didReportMatchEnd = false
         frameMetrics.reset()
         engine.grid.markAllDirty()
@@ -99,6 +115,7 @@ final class ArenaScene: SKScene {
         guard engine.revivePlayer() else { return }
         accumulator = 0
         lastUpdateTimestamp = 0
+        joystickAnchorInView = nil
         didReportMatchEnd = false
         territoryRenderer.syncIfDirty(grid: engine.grid)
         syncAllEntitiesAndCamera(snapCamera: true)
@@ -149,35 +166,46 @@ final class ArenaScene: SKScene {
         syncAllEntitiesAndCamera(snapCamera: false, dt: clampedDt)
     }
 
-    // MARK: - Direct Touch Steering (Zero SwiftUI Latency)
+    // MARK: - Smooth 360-Degree Floating Virtual Joystick (Screen Coordinates, Zero Camera Drift)
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = touches.first else { return }
-        touchStartPoint = touch.location(in: self)
+        guard let view, let touch = touches.first else { return }
+        joystickAnchorInView = touch.location(in: view)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = touches.first, let start = touchStartPoint else { return }
-        let current = touch.location(in: self)
-        let dx = current.x - start.x
-        let dy = current.y - start.y
-        let threshold = GameConfig.swipeThresholdPoints
-        guard (dx * dx + dy * dy) >= threshold * threshold else { return }
+        guard let view, let touch = touches.first else { return }
+        let current = touch.location(in: view)
+        guard let anchor = joystickAnchorInView else {
+            joystickAnchorInView = current
+            return
+        }
 
-        let dir: Direction = abs(dx) >= abs(dy)
-            ? (dx >= 0 ? .right : .left)
-            : (dy >= 0 ? .up : .down)
+        // Convert UIView coordinates (+Y down) into SpriteKit world angle (+Y up).
+        let dx = current.x - anchor.x
+        let dy = anchor.y - current.y
+        let dist = hypot(dx, dy)
+        guard dist >= GameConfig.joystickDeadzonePoints else { return }
 
-        engine.enqueuePlayerTurn(dir)
-        touchStartPoint = current
+        let angle = atan2(Double(dy), Double(dx))
+        engine.steerPlayer(angleRadians: angle)
+
+        // Floating joystick anchor follows finger cleanly so instant 180-degree turnarounds never lag.
+        let maxRadius = GameConfig.joystickMaxRadiusPoints
+        if dist > maxRadius {
+            let excess = dist - maxRadius
+            let nx = dx / dist
+            let ny = (current.y - anchor.y) / dist
+            joystickAnchorInView = CGPoint(x: anchor.x + nx * excess, y: anchor.y + ny * excess)
+        }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchStartPoint = nil
+        joystickAnchorInView = nil
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchStartPoint = nil
+        joystickAnchorInView = nil
     }
 
     // MARK: - iPad / Simulator Keyboard Steering
@@ -208,20 +236,22 @@ final class ArenaScene: SKScene {
         }
     }
 
-    // MARK: - Scene Setup & Sync
+    // MARK: - Scene Setup, Live Mini-Map & Sync
 
     private func setupWorldHierarchy() {
         removeAllChildren()
         worldContainer.removeAllChildren()
+        cameraNode.removeAllChildren()
+        minimapContainer.removeAllChildren()
 
         let worldWidth = CGFloat(engine.grid.width) * GameConfig.cellSizePoints
         let worldHeight = CGFloat(engine.grid.height) * GameConfig.cellSizePoints
 
         let borderRect = CGRect(x: -10, y: -10, width: worldWidth + 20, height: worldHeight + 20)
-        let borderNode = SKShapeNode(rect: borderRect, cornerRadius: 8)
+        let borderNode = SKShapeNode(rect: borderRect, cornerRadius: 18)
         borderNode.fillColor = .clear
         borderNode.strokeColor = UIColor(hex: engine.modeConfig.arenaTheme.borderHex)
-        borderNode.lineWidth = 14
+        borderNode.lineWidth = 16
         borderNode.zPosition = 2
         worldContainer.addChild(borderNode)
 
@@ -230,20 +260,58 @@ final class ArenaScene: SKScene {
         territorySprite.zPosition = 1
         worldContainer.addChild(territorySprite)
 
+        setupMinimap()
+
         addChild(worldContainer)
         camera = cameraNode
         addChild(cameraNode)
+        layoutMinimap()
+    }
+
+    private func setupMinimap() {
+        let frameRect = CGRect(
+            x: -minimapSize * 0.5 - 3,
+            y: -minimapSize * 0.5 - 3,
+            width: minimapSize + 6,
+            height: minimapSize + 6
+        )
+        let bg = SKShapeNode(rect: frameRect, cornerRadius: 10)
+        bg.fillColor = UIColor.white.withAlphaComponent(0.9)
+        bg.strokeColor = UIColor(hex: 0x1E_3A_8A)
+        bg.lineWidth = 2.5
+        bg.zPosition = 100
+
+        minimapSprite.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        minimapSprite.position = .zero
+        minimapSprite.zPosition = 101
+
+        minimapPlayerDot.fillColor = .white
+        minimapPlayerDot.strokeColor = UIColor(hex: 0x0F_17_2A)
+        minimapPlayerDot.lineWidth = 1.5
+        minimapPlayerDot.zPosition = 102
+
+        minimapContainer.addChild(bg)
+        minimapContainer.addChild(minimapSprite)
+        minimapContainer.addChild(minimapPlayerDot)
+        cameraNode.addChild(minimapContainer)
+    }
+
+    private func layoutMinimap() {
+        let halfW = size.width * 0.5
+        let halfH = size.height * 0.5
+        minimapContainer.position = CGPoint(
+            x: -halfW + minimapSize * 0.5 + 16,
+            y: -halfH + minimapSize * 0.5 + 32
+        )
     }
 
     private func rebuildVisualPools() {
         for pool in entityPools.values {
-            pool.rootNode.removeFromParent()
-            for seg in pool.trailPool {
-                seg.removeFromParent()
-            }
+            pool.detach()
         }
         entityPools.removeAll()
 
+        let isDarkArena = engine.modeConfig.arenaTheme == .halloween
         for entity in engine.entities {
             territoryRenderer.registerPalette(
                 ownerId: entity.id,
@@ -251,19 +319,15 @@ final class ArenaScene: SKScene {
                 darkHex: entity.darkColorHex
             )
             let effect: TrailEffect = entity.isBot ? .classic : engine.modeConfig.trailEffect
-            let isDarkArena = engine.modeConfig.arenaTheme == .halloween
             let pool = EntityVisualPool(
                 name: entity.name,
                 color: UIColor(hex: entity.colorHex),
-                trailColor: UIColor(hex: entity.trailColorHex).withAlphaComponent(0.65),
-                size: GameConfig.cellSizePoints * 0.96,
+                trailColor: UIColor(hex: entity.trailColorHex).withAlphaComponent(0.72),
+                size: GameConfig.cellSizePoints * 0.98,
                 trailEffect: effect,
                 darkArena: isDarkArena
             )
-            for seg in pool.trailPool {
-                worldContainer.addChild(seg)
-            }
-            worldContainer.addChild(pool.rootNode)
+            pool.attach(to: worldContainer)
             entityPools[entity.id] = pool
         }
 
@@ -293,6 +357,11 @@ final class ArenaScene: SKScene {
         }
         cameraNode.position = cameraController.position
         cameraNode.setScale(cameraController.scale)
+
+        let normX = CGFloat(engine.player.posX / Double(max(1, engine.grid.width))) - 0.5
+        let normY = CGFloat(engine.player.posY / Double(max(1, engine.grid.height))) - 0.5
+        minimapPlayerDot.position = CGPoint(x: normX * minimapSize, y: normY * minimapSize)
+        minimapPlayerDot.isHidden = !engine.player.isAlive
     }
 
     private func publishHUD(force: Bool) {
@@ -311,7 +380,8 @@ final class ArenaScene: SKScene {
             leaderboard: snapshot,
             teamScore: engine.teamScoreSnapshot(),
             remainingSeconds: engine.remainingTimeSeconds.map { Int(ceil($0)) },
-            canRevive: engine.canRevivePlayer
+            canRevive: engine.canRevivePlayer,
+            latestCallout: engine.latestCallout
         )
         if force || current != lastPublishedHUD {
             lastPublishedHUD = current

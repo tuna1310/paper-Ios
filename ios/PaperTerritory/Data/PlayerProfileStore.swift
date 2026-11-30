@@ -39,6 +39,37 @@ final class PlayerProfileStore: ObservableObject {
         SkinCatalog.skin(withId: profile.equippedSkinId)
     }
 
+    var activeCountry: CountryStage {
+        if let stage = WorldMapCatalog.country(withId: profile.activeCountryId) {
+            let unlocked = WorldMapCatalog.isContinentUnlocked(
+                stage.continentId,
+                completedCountryIds: profile.completedCountryIds
+            )
+            if unlocked {
+                return stage
+            }
+        }
+        return WorldMapCatalog.firstUnconqueredCountry(completedCountryIds: profile.completedCountryIds)
+    }
+
+    func countryProgress(for countryId: String) -> Double {
+        if profile.completedCountryIds.contains(countryId) {
+            return 100.0
+        }
+        return min(100.0, max(0.0, profile.countryProgress[countryId] ?? 0.0))
+    }
+
+    func selectActiveCountry(_ countryId: String) {
+        guard let stage = WorldMapCatalog.country(withId: countryId) else { return }
+        let unlocked = WorldMapCatalog.isContinentUnlocked(
+            stage.continentId,
+            completedCountryIds: profile.completedCountryIds
+        )
+        guard unlocked else { return }
+        profile.activeCountryId = stage.id
+        persist()
+    }
+
     func canClaimDailyLogin(now: Date = Date()) -> Bool {
         profile.dailyLogin.canClaim(todayKey: DailyMissionSystem.dayKey(for: now))
     }
@@ -65,7 +96,7 @@ final class PlayerProfileStore: ObservableObject {
     func recordMatchOutcome(_ outcome: MatchOutcomeSnapshot, now: Date = Date()) -> MatchRewardBreakdown {
         ensureDailyMissionsCurrent(now: now)
 
-        let grant = processWorldConquestVictory(for: outcome)
+        let grant = applyCumulativeCountryProgress(for: outcome)
         let teamBonusGold = outcome.teamWon == true ? 120 : 0
         let teamBonusDiamonds = outcome.teamWon == true ? 12 : 0
         let rawRewards = EconomyCalculator.calculateRewards(
@@ -91,7 +122,7 @@ final class PlayerProfileStore: ObservableObject {
 
         DailyMissionSystem.applyMatch(
             outcome,
-            conqueredCountry: grant != nil,
+            conqueredCountry: grant?.conqueredCountryName != nil,
             to: &profile.dailyMissions
         )
         persist()
@@ -102,8 +133,13 @@ final class PlayerProfileStore: ObservableObject {
             rankPointsDelta: rawRewards.rankPointsDelta,
             previousTier: rawRewards.previousTier,
             newTier: rawRewards.newTier,
-            countryConqueredName: grant?.countryName,
-            continentUnlockedName: grant?.unlockedContinentName
+            countryConqueredName: grant?.conqueredCountryName,
+            continentUnlockedName: grant?.unlockedContinentName,
+            countryProgressId: grant?.countryId,
+            countryProgressName: grant?.countryName,
+            countryPreviousPercent: grant?.previousPercent ?? 0,
+            countryNewPercent: grant?.newPercent ?? 0,
+            countryAddedPercent: grant?.addedPercent ?? 0
         )
     }
 
@@ -269,46 +305,85 @@ final class PlayerProfileStore: ObservableObject {
         latestChestReward = reward
         persist()
     }
+}
 
-    private struct WorldConquestGrant {
-        let countryName: String
-        let bonusGold: Int
-        let bonusDiamonds: Int
-        let unlockedContinentName: String?
-    }
+private struct WorldConquestGrant {
+    let countryId: String
+    let countryName: String
+    let previousPercent: Double
+    let newPercent: Double
+    let addedPercent: Double
+    let conqueredCountryName: String?
+    let bonusGold: Int
+    let bonusDiamonds: Int
+    let unlockedContinentName: String?
+}
 
-    private func processWorldConquestVictory(for outcome: MatchOutcomeSnapshot) -> WorldConquestGrant? {
-        let stage = outcome.countryStageId.flatMap { WorldMapCatalog.country(withId: $0) }
-        guard outcome.isVictory, let stage, !profile.completedCountryIds.contains(stage.id) else {
+private extension PlayerProfileStore {
+    func applyCumulativeCountryProgress(for outcome: MatchOutcomeSnapshot) -> WorldConquestGrant? {
+        let targetId: String?
+        if let explicitId = outcome.countryStageId {
+            targetId = explicitId
+        } else if outcome.seasonalEventId == nil && outcome.teamWon == nil {
+            targetId = activeCountry.id
+        } else {
+            targetId = nil
+        }
+
+        guard let countryId = targetId, let stage = WorldMapCatalog.country(withId: countryId) else {
             return nil
         }
 
-        profile.completedCountryIds.insert(stage.id)
-        var unlockedName: String?
-        if let continent = WorldMapCatalog.continent(withId: stage.continentId) {
-            let cleared = WorldMapCatalog.isContinentCompleted(
-                continent,
-                completedCountryIds: profile.completedCountryIds
-            )
-            if cleared {
-                unlockedName = WorldMapCatalog.nextContinent(after: continent.id)?.name
+        let prevPct = countryProgress(for: stage.id)
+        let matchPct = min(100.0, max(0.0, max(outcome.peakPercentage, outcome.finalPercentage)))
+        let nextPct = min(100.0, prevPct + matchPct)
+        let addedPct = max(0.0, nextPct - prevPct)
+        profile.countryProgress[stage.id] = nextPct
+
+        var conqueredName: String?
+        var bonusGold = 0
+        var bonusDiamonds = 0
+        var unlockedContinent: String?
+
+        if prevPct < 100.0 && nextPct >= 100.0 {
+            profile.completedCountryIds.insert(stage.id)
+            conqueredName = stage.name
+            bonusGold = stage.rewardGold
+            bonusDiamonds = stage.rewardDiamonds
+
+            if let continent = WorldMapCatalog.continent(withId: stage.continentId) {
+                let cleared = WorldMapCatalog.isContinentCompleted(
+                    continent,
+                    completedCountryIds: profile.completedCountryIds
+                )
+                if cleared {
+                    unlockedContinent = WorldMapCatalog.nextContinent(after: continent.id)?.name
+                }
             }
+            profile.activeCountryId = WorldMapCatalog
+                .firstUnconqueredCountry(completedCountryIds: profile.completedCountryIds)
+                .id
         }
 
         return WorldConquestGrant(
+            countryId: stage.id,
             countryName: stage.name,
-            bonusGold: stage.rewardGold,
-            bonusDiamonds: stage.rewardDiamonds,
-            unlockedContinentName: unlockedName
+            previousPercent: prevPct,
+            newPercent: nextPct,
+            addedPercent: addedPct,
+            conqueredCountryName: conqueredName,
+            bonusGold: bonusGold,
+            bonusDiamonds: bonusDiamonds,
+            unlockedContinentName: unlockedContinent
         )
     }
 
-    private static func loadProfile(from defaults: UserDefaults) -> PlayerProfile? {
+    static func loadProfile(from defaults: UserDefaults) -> PlayerProfile? {
         guard let data = defaults.data(forKey: storageKey) else { return nil }
         return try? JSONDecoder().decode(PlayerProfile.self, from: data)
     }
 
-    private func persist() {
+    func persist() {
         guard let encoded = try? JSONEncoder().encode(profile) else { return }
         defaults.set(encoded, forKey: Self.storageKey)
     }
