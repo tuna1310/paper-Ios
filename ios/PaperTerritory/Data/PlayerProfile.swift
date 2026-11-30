@@ -8,6 +8,8 @@ struct PlayerProfile: Codable, Equatable, Sendable {
     var ownedSkinIds: Set<String>
     var equippedSkinId: String
     var completedCountryIds: Set<String>
+    var countryProgress: [String: Double]
+    var activeCountryId: String
     var dailyMissions: DailyMissionState
     var dailyLogin: DailyLoginState
     var lastFreeSpinDayKey: String?
@@ -27,6 +29,8 @@ struct PlayerProfile: Codable, Equatable, Sendable {
             ownedSkinIds: [SkinCatalog.starterSkinId],
             equippedSkinId: SkinCatalog.starterSkinId,
             completedCountryIds: [],
+            countryProgress: [:],
+            activeCountryId: WorldMapCatalog.defaultCountryId,
             dailyMissions: DailyMissionSystem.generateDailyState(forDayKey: dayKey),
             dailyLogin: .initial,
             lastFreeSpinDayKey: nil,
@@ -47,6 +51,8 @@ struct PlayerProfile: Codable, Equatable, Sendable {
         ownedSkinIds: Set<String>,
         equippedSkinId: String,
         completedCountryIds: Set<String>,
+        countryProgress: [String: Double],
+        activeCountryId: String,
         dailyMissions: DailyMissionState,
         dailyLogin: DailyLoginState,
         lastFreeSpinDayKey: String?,
@@ -64,6 +70,8 @@ struct PlayerProfile: Codable, Equatable, Sendable {
         self.ownedSkinIds = ownedSkinIds
         self.equippedSkinId = equippedSkinId
         self.completedCountryIds = completedCountryIds
+        self.countryProgress = countryProgress
+        self.activeCountryId = activeCountryId
         self.dailyMissions = dailyMissions
         self.dailyLogin = dailyLogin
         self.lastFreeSpinDayKey = lastFreeSpinDayKey
@@ -83,6 +91,8 @@ struct PlayerProfile: Codable, Equatable, Sendable {
         case ownedSkinIds
         case equippedSkinId
         case completedCountryIds
+        case countryProgress
+        case activeCountryId
         case dailyMissions
         case dailyLogin
         case lastFreeSpinDayKey
@@ -110,6 +120,8 @@ struct PlayerProfile: Codable, Equatable, Sendable {
             from: container,
             fallback: defaults.completedCountryIds
         )
+        self.countryProgress = Self.decode(.countryProgress, from: container, fallback: defaults.countryProgress)
+        self.activeCountryId = Self.decode(.activeCountryId, from: container, fallback: defaults.activeCountryId)
         self.dailyMissions = Self.decode(.dailyMissions, from: container, fallback: defaults.dailyMissions)
         self.dailyLogin = Self.decode(.dailyLogin, from: container, fallback: defaults.dailyLogin)
         self.lastFreeSpinDayKey = try container.decodeIfPresent(String.self, forKey: .lastFreeSpinDayKey)

@@ -86,10 +86,11 @@ final class ProgressionAndEconomyTests: XCTestCase {
         XCTAssertLessThanOrEqual(skinDrops, 45)
     }
 
-    func testWorldMapHasSixContinentsWithEightCountriesEachAndUnlocksNextAtEightOfEight() {
+    func testWorldMapHasSixContinentsWithSixCountriesEachStartingFromAsia() {
         XCTAssertEqual(WorldMapCatalog.continents.count, 6)
+        XCTAssertEqual(WorldMapCatalog.continents[0].id, "asia")
         for continent in WorldMapCatalog.continents {
-            XCTAssertEqual(continent.countries.count, 8, "Continent \(continent.name) must have 8 countries")
+            XCTAssertEqual(continent.countries.count, 6, "Continent \(continent.name) must have 6 countries")
         }
 
         var completed = Set<String>()
@@ -97,14 +98,60 @@ final class ProgressionAndEconomyTests: XCTestCase {
         XCTAssertFalse(WorldMapCatalog.isContinentUnlocked("europe", completedCountryIds: completed))
 
         let asiaIds = WorldMapCatalog.continents[0].countries.map(\.id)
-        for id in asiaIds.prefix(7) {
+        for id in asiaIds.prefix(5) {
             completed.insert(id)
         }
         XCTAssertFalse(WorldMapCatalog.isContinentUnlocked("europe", completedCountryIds: completed))
 
-        completed.insert(asiaIds[7])
+        completed.insert(asiaIds[5])
         XCTAssertTrue(WorldMapCatalog.isContinentUnlocked("europe", completedCountryIds: completed))
         XCTAssertFalse(WorldMapCatalog.isContinentUnlocked("north_america", completedCountryIds: completed))
+    }
+
+    @MainActor
+    func testCumulativeCountryProgressAccumulatesAcrossMatchesAndAdvancesActiveCountry() {
+        let suiteName = "paper_cumulative_world_\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to allocate UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = PlayerProfileStore(defaults: defaults, seed: 0x1122_3344)
+        XCTAssertEqual(store.activeCountry.id, "jp")
+        XCTAssertEqual(store.countryProgress(for: "jp"), 0, accuracy: 1e-6)
+
+        // Match 1: player loses after reaching 35% -> added cumulatively to Japan (0% -> 35%).
+        let m1 = MatchOutcomeSnapshot(
+            peakPercentage: 35.0, finalPercentage: 0.0, kills: 1,
+            elapsedSeconds: 30, isVictory: false, finalRank: 3, countryStageId: "jp"
+        )
+        let r1 = store.recordMatchOutcome(m1)
+        XCTAssertEqual(r1.countryPreviousPercent, 0, accuracy: 1e-6)
+        XCTAssertEqual(r1.countryNewPercent, 35.0, accuracy: 1e-6)
+        XCTAssertNil(r1.countryConqueredName)
+        XCTAssertFalse(store.profile.completedCountryIds.contains("jp"))
+
+        // Match 2: player reaches 40% -> Japan reaches 75%.
+        let m2 = MatchOutcomeSnapshot(
+            peakPercentage: 40.0, finalPercentage: 0.0, kills: 2,
+            elapsedSeconds: 40, isVictory: false, finalRank: 2, countryStageId: "jp"
+        )
+        let r2 = store.recordMatchOutcome(m2)
+        XCTAssertEqual(r2.countryPreviousPercent, 35.0, accuracy: 1e-6)
+        XCTAssertEqual(r2.countryNewPercent, 75.0, accuracy: 1e-6)
+        XCTAssertEqual(store.countryProgress(for: "jp"), 75.0, accuracy: 1e-6)
+
+        // Match 3: player reaches 30% -> Japan hits 100%, conquered, and active country advances to South Korea.
+        let m3 = MatchOutcomeSnapshot(
+            peakPercentage: 30.0, finalPercentage: 0.0, kills: 1,
+            elapsedSeconds: 25, isVictory: false, finalRank: 2, countryStageId: "jp"
+        )
+        let r3 = store.recordMatchOutcome(m3)
+        XCTAssertEqual(r3.countryNewPercent, 100.0, accuracy: 1e-6)
+        XCTAssertEqual(r3.countryConqueredName, "Japan")
+        XCTAssertTrue(store.profile.completedCountryIds.contains("jp"))
+        XCTAssertEqual(store.activeCountry.id, "kr")
     }
 
     @MainActor

@@ -102,7 +102,7 @@ enum RankTier: Int, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
-/// Summary of Gold, Diamonds, Rank Points, and World milestones earned from a completed match.
+/// Summary of Gold, Diamonds, Rank Points, and cumulative World Country fill from a completed match.
 struct MatchRewardBreakdown: Equatable, Sendable {
     let goldEarned: Int
     let diamondsEarned: Int
@@ -111,6 +111,11 @@ struct MatchRewardBreakdown: Equatable, Sendable {
     let newTier: RankTier
     let countryConqueredName: String?
     let continentUnlockedName: String?
+    var countryProgressId: String?
+    var countryProgressName: String?
+    var countryPreviousPercent: Double = 0
+    var countryNewPercent: Double = 0
+    var countryAddedPercent: Double = 0
 
     var didRankUp: Bool {
         newTier.rawValue > previousTier.rawValue

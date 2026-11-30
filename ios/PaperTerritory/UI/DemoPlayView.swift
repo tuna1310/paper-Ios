@@ -24,6 +24,10 @@ final class ArenaCoordinator: ObservableObject {
         profileStore?.profile.diamonds ?? 0
     }
 
+    var playerSkinHex: UInt32 {
+        profileStore?.equippedSkin.palette.baseHex ?? SkinPalette.playerDefault.baseHex
+    }
+
     init(profileStore: PlayerProfileStore? = nil, launch: MatchLaunchRequest = .classic) {
         self.profileStore = profileStore
 
@@ -180,6 +184,7 @@ struct DemoPlayView: View {
                 hudState: coordinator.hudState,
                 rewardSummary: coordinator.matchRewards,
                 playerDiamonds: coordinator.playerDiamonds,
+                playerSkinHex: coordinator.playerSkinHex,
                 onTogglePause: { coordinator.togglePause() },
                 onRestart: { coordinator.restartMatch() },
                 onRevive: { coordinator.reviveWithDiamonds() },

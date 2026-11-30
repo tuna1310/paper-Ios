@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// World Conquest screen showing all 6 continents (8 representative countries each).
-/// Completing all 8 countries in a continent unlocks the next continent automatically.
+/// World Conquest screen showing all 6 continents (6 representative countries each, starting from Asia).
+/// Match territory % accumulates cumulatively per country until 100%; conquering 6/6 unlocks the next continent.
 struct WorldMapView: View {
     @ObservedObject var store: PlayerProfileStore
     let onPlayCountry: (CountryStage) -> Void
 
-    @State private var selectedContinentId: String = WorldMapCatalog.continents[0].id
+    @State private var selectedContinentId = WorldMapCatalog.continents[0].id
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     private var selectedContinent: Continent {
@@ -68,7 +68,7 @@ struct WorldMapView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(
-                            Capsule().fill(selected ? Color(hex: 0xFA_CC_15) : Color.white.opacity(0.15))
+                            Capsule().fill(selected ? Color(hex: 0xFA_CC_15) : Color(hex: 0x0C_4A_6E).opacity(0.6))
                         )
                     }
                 }
@@ -87,9 +87,9 @@ struct WorldMapView: View {
                 Text(selectedContinent.name)
                     .font(.system(size: 20, weight: .black, design: .rounded))
                     .foregroundColor(.white)
-                Text("Conquer all \(total) countries to unlock the next continent")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.82))
+                Text("Fill all \(total) countries to 100% cumulatively to unlock the next continent")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.88))
             }
             Spacer()
             Text("\(done)/\(total)")
@@ -101,65 +101,88 @@ struct WorldMapView: View {
             RoundedRectangle(cornerRadius: 18)
                 .fill(
                     LinearGradient(
-                        colors: [Color(hex: selectedContinent.themeHex).opacity(0.8), Color(hex: 0x0F_17_2A)],
+                        colors: [Color(hex: selectedContinent.themeHex).opacity(0.9), Color(hex: 0x0F_17_2A)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
         )
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.35), lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.65), lineWidth: 1.5))
     }
 
     private func countryCard(_ country: CountryStage) -> some View {
-        let completed = store.profile.completedCountryIds.contains(country.id)
+        let progress = store.countryProgress(for: country.id)
+        let completed = progress >= 100.0
+        let isActive = store.activeCountry.id == country.id
+
         return VStack(spacing: 8) {
             HStack {
-                CountryFlagBadgeView(style: country.flag)
+                CountryFlagBadgeView(style: country.flag, width: 38, height: 25)
                 Spacer()
                 if completed {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.system(size: 20))
                         .foregroundColor(Color(hex: 0x22_C5_5E))
+                } else {
+                    Text("\(Int(progress.rounded()))%")
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .foregroundColor(Color(hex: 0xFA_CC_15))
                 }
             }
 
+            CountryLandSilhouetteView(
+                country: country,
+                progressPercent: progress,
+                fillHex: store.equippedSkin.palette.baseHex,
+                equippedSkin: nil,
+                width: 112,
+                height: 56
+            )
+
             Text(country.name)
-                .font(.system(size: 15, weight: .black, design: .rounded))
+                .font(.system(size: 14, weight: .black, design: .rounded))
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .lineLimit(1)
 
-            HStack {
-                Text("Goal: \(Int(country.targetPercentage))%")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundColor(Color(hex: 0xFA_CC_15))
-                Spacer()
-                Text("+\(country.rewardGold)G / +\(country.rewardDiamonds)D")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.8))
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.22))
+                    Capsule()
+                        .fill(completed ? Color(hex: 0x22_C5_5E) : Color(hex: 0xFA_CC_15))
+                        .frame(width: max(6, geo.size.width * CGFloat(progress / 100.0)))
+                }
             }
+            .frame(height: 7)
 
             Button {
+                store.selectActiveCountry(country.id)
                 onPlayCountry(country)
             } label: {
-                Text(completed ? "Replay" : "Conquer")
-                    .font(.system(size: 13, weight: .black, design: .rounded))
+                Text(completed ? "Replay" : "Play (+\(Int((100 - progress).rounded()))% left)")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
                     .foregroundColor(.white)
+                    .lineLimit(1)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                     .background(Capsule().fill(completed ? Color(hex: 0x25_63_EB) : Color(hex: 0x22_C5_5E)))
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.12)))
+        .background(RoundedRectangle(cornerRadius: 18).fill(Color(hex: 0x0C_4A_6E).opacity(0.65)))
         .overlay(
             RoundedRectangle(cornerRadius: 18)
-                .stroke(completed ? Color(hex: 0x22_C5_5E) : Color.white.opacity(0.25), lineWidth: 1.5)
+                .stroke(
+                    isActive ? Color(hex: 0xFA_CC_15)
+                        : (completed ? Color(hex: 0x22_C5_5E) : Color.white.opacity(0.35)),
+                    lineWidth: isActive ? 2.5 : 1.5
+                )
         )
     }
 
     private var lockedContinentBanner: some View {
         let prevName = WorldMapCatalog.previousContinentName(for: selectedContinent) ?? "the previous continent"
+        let lockMsg = "Conquer all 6 countries in \(prevName) (100% each) to unlock \(selectedContinent.name)."
         return VStack(spacing: 12) {
             Image(systemName: "lock.circle.fill")
                 .font(.system(size: 52))
@@ -167,15 +190,15 @@ struct WorldMapView: View {
             Text("\(selectedContinent.name) is Locked")
                 .font(.system(size: 20, weight: .black, design: .rounded))
                 .foregroundColor(.white)
-            Text("Complete all 8 representative countries in \(prevName) to unlock \(selectedContinent.name).")
+            Text(lockMsg)
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.8))
+                .foregroundColor(.white.opacity(0.88))
                 .multilineTextAlignment(.center)
         }
         .padding(28)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Color.white.opacity(0.1)))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.25), lineWidth: 1.5))
+        .background(RoundedRectangle(cornerRadius: 22).fill(Color(hex: 0x0C_4A_6E).opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.45), lineWidth: 1.5))
         .padding(.top, 18)
     }
 }
