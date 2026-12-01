@@ -1,62 +1,136 @@
 import SwiftUI
 
-/// Native Settings sheet for match difficulty, rules, bot count, and StoreKit restore.
+/// Authentic Paper.io 2 royal-blue rounded Settings popup for rules, bot difficulty, bot count, and StoreKit restore.
 struct SettingsView: View {
     @ObservedObject var store: PlayerProfileStore
     @ObservedObject var storeKit: StoreKitManager
-    @Environment(\.dismiss) private var dismiss
+    let onClose: () -> Void
 
     @State private var draft = MatchSettings.default
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Gameplay Rules") {
-                    Picker("Bot Difficulty", selection: $draft.botDifficulty) {
-                        Text("Easy").tag(BotDifficulty.easy)
-                        Text("Normal").tag(BotDifficulty.normal)
-                        Text("Hard").tag(BotDifficulty.hard)
-                    }
+        ZStack {
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .onTapGesture(perform: saveAndClose)
 
-                    Picker("Arena Border", selection: $draft.edgeRule) {
-                        Text("Eliminate").tag(EdgeRule.die)
-                        Text("Block").tag(EdgeRule.block)
-                    }
+            VStack(spacing: 16) {
+                VStack(spacing: 0) {
+                    Text("SETTINGS")
+                        .font(.system(size: 24, weight: .black, design: .rounded))
+                        .foregroundColor(.white)
+                        .shadow(color: Color(hex: 0x0C_4A_6E), radius: 2, y: 2)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: 0x38_BD_F8), Color(hex: 0x1D_8C_FF)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
 
-                    Picker("Head-On Clash", selection: $draft.headOnRule) {
-                        Text("Larger Territory Wins").tag(HeadOnRule.largerTerritoryWins)
-                        Text("Both Eliminated").tag(HeadOnRule.bothDie)
-                    }
+                    VStack(spacing: 12) {
+                        settingRow(title: "Bot Difficulty", content: botDifficultyPicker)
+                        settingRow(title: "Arena Border", content: arenaBorderPicker)
+                        settingRow(title: "Head-On Clash", content: headOnClashPicker)
 
-                    Stepper("Bots: \(draft.botCount)", value: $draft.botCount, in: 10...15)
-                }
+                        HStack {
+                            Text("Arena Bots: \(draft.botCount)")
+                                .font(.system(size: 14, weight: .black, design: .rounded))
+                                .foregroundColor(Color(hex: 0x0F_17_2A))
+                            Spacer()
+                            Stepper("", value: $draft.botCount, in: 10...15)
+                                .labelsHidden()
+                        }
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(hex: 0x7D_D3_FC), lineWidth: 1.8))
 
-                Section("Purchases") {
-                    Button("Restore StoreKit Purchases") {
-                        Task {
-                            await storeKit.restorePurchases()
+                        Button {
+                            Task {
+                                await storeKit.restorePurchases()
+                            }
+                        } label: {
+                            Text("Restore Purchases")
+                                .font(.system(size: 14, weight: .black, design: .rounded))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 11)
+                                .background(RoundedRectangle(cornerRadius: 14).fill(Color(hex: 0x1D_8C_FF)))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white, lineWidth: 2))
+                        }
+
+                        if let status = storeKit.statusMessage {
+                            Text(status)
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundColor(Color(hex: 0x1E_3A_8A))
+                                .multilineTextAlignment(.center)
                         }
                     }
-                    if let status = storeKit.statusMessage {
-                        Text(status)
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                    }
+                    .padding(16)
+                    .background(Color(hex: 0xD8_F3_FF))
                 }
-            }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        store.updateSettings(draft)
-                        dismiss()
-                    }
+                .clipShape(RoundedRectangle(cornerRadius: 26))
+                .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color(hex: 0x1D_8C_FF), lineWidth: 4))
+                .shadow(color: Color.black.opacity(0.32), radius: 14, y: 8)
+                .padding(.horizontal, 24)
+
+                Button(action: saveAndClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 20, weight: .black))
+                        .foregroundColor(.white)
+                        .frame(width: 48, height: 48)
+                        .background(Circle().fill(Color(hex: 0x1D_8C_FF)))
+                        .overlay(Circle().stroke(Color.white, lineWidth: 3))
+                        .shadow(color: Color.black.opacity(0.28), radius: 6, y: 3)
                 }
-            }
-            .onAppear {
-                draft = store.profile.settings
             }
         }
+        .onAppear {
+            draft = store.profile.settings
+        }
+    }
+
+    private var botDifficultyPicker: some View {
+        Picker("Bot Difficulty", selection: $draft.botDifficulty) {
+            Text("Easy").tag(BotDifficulty.easy)
+            Text("Normal").tag(BotDifficulty.normal)
+            Text("Hard").tag(BotDifficulty.hard)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var arenaBorderPicker: some View {
+        Picker("Arena Border", selection: $draft.edgeRule) {
+            Text("Smooth Glide").tag(EdgeRule.block)
+            Text("Eliminate").tag(EdgeRule.die)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var headOnClashPicker: some View {
+        Picker("Head-On Clash", selection: $draft.headOnRule) {
+            Text("Larger Wins").tag(HeadOnRule.largerTerritoryWins)
+            Text("Both Out").tag(HeadOnRule.bothDie)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private func settingRow(title: String, content: some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 13, weight: .black, design: .rounded))
+                .foregroundColor(Color(hex: 0x0F_17_2A))
+            content
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(hex: 0x7D_D3_FC), lineWidth: 1.8))
+    }
+
+    private func saveAndClose() {
+        store.updateSettings(draft)
+        onClose()
     }
 }

@@ -82,18 +82,19 @@ struct CombatCallout: Equatable, Sendable {
     let text: String
     let accentHex: UInt32
 
-    static func forKillStreak(_ streak: Int, id: Int) -> CombatCallout {
+    static func forKillStreak(_ streak: Int, stolenPercent: Double = 0, id: Int) -> CombatCallout {
+        let suffix = stolenPercent >= 1.0 ? " +\(Int(stolenPercent.rounded()))%" : ""
         switch streak {
         case 1:
-            return CombatCallout(id: id, text: "NICE KILL!", accentHex: 0x22_C5_5E)
+            return CombatCallout(id: id, text: "NICE KILL!\(suffix)", accentHex: 0x22_C5_5E)
         case 2:
-            return CombatCallout(id: id, text: "DOUBLE KILL!", accentHex: 0xFA_CC_15)
+            return CombatCallout(id: id, text: "DOUBLE KILL!\(suffix)", accentHex: 0xFA_CC_15)
         case 3:
-            return CombatCallout(id: id, text: "TRIPLE KILL!", accentHex: 0xF9_73_16)
+            return CombatCallout(id: id, text: "TRIPLE KILL!\(suffix)", accentHex: 0xF9_73_16)
         case 4:
-            return CombatCallout(id: id, text: "MULTI KILL!", accentHex: 0xEC_48_99)
+            return CombatCallout(id: id, text: "MULTI KILL!\(suffix)", accentHex: 0xEC_48_99)
         default:
-            return CombatCallout(id: id, text: "UNSTOPPABLE!", accentHex: 0xA8_55_F7)
+            return CombatCallout(id: id, text: "UNSTOPPABLE!\(suffix)", accentHex: 0xA8_55_F7)
         }
     }
 

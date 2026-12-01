@@ -128,6 +128,41 @@ final class GridMap {
         return cleared
     }
 
+    /// Transfers 100% of `victimId`'s territory cells directly to `killerId` when a rival is eliminated.
+    @discardableResult
+    func transferTerritory(from victimId: UInt8, to killerId: UInt8) -> Int {
+        let validIds = victimId != GameConfig.neutralOwnerId
+            && killerId != GameConfig.neutralOwnerId
+            && victimId != killerId
+        let victimIndex = Int(victimId)
+        guard validIds, cellCounts[victimIndex] > 0 else { return 0 }
+
+        let bounds = ownerBounds[victimIndex]
+        let killerIndex = Int(killerId)
+        var transferred = 0
+        if !bounds.isEmpty {
+            let minX = max(0, bounds.minX)
+            let maxX = min(width - 1, bounds.maxX)
+            let minY = max(0, bounds.minY)
+            let maxY = min(height - 1, bounds.maxY)
+
+            for gy in minY...maxY {
+                let rowOffset = gy * width
+                for gx in minX...maxX where cells[rowOffset + gx] == victimId {
+                    cells[rowOffset + gx] = killerId
+                    ownerBounds[killerIndex].include(gx: gx, gy: gy)
+                    dirtyRect.include(gx: gx, gy: gy)
+                    transferred += 1
+                }
+            }
+        }
+
+        cellCounts[killerIndex] += transferred
+        cellCounts[victimIndex] = 0
+        ownerBounds[victimIndex] = .empty
+        return transferred
+    }
+
     /// Clears all grid cells, counts, and bounds for a fresh match.
     func reset() {
         cells.withUnsafeMutableBufferPointer { buffer in

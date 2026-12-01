@@ -14,6 +14,7 @@ final class TerritoryTextureRenderer {
     private var pixelBuffer: [UInt32]
     private var baseColors: [UInt32]
     private var bevelColors: [UInt32]
+    private var accentColors: [UInt32]
 
     private let neutralFloorColor: UInt32
     private let gridDotColor: UInt32
@@ -36,6 +37,7 @@ final class TerritoryTextureRenderer {
         self.pixelBuffer = [UInt32](repeating: neutralFloorColor, count: textureWidth * textureHeight)
         self.baseColors = [UInt32](repeating: neutralFloorColor, count: 256)
         self.bevelColors = [UInt32](repeating: neutralFloorColor, count: 256)
+        self.accentColors = [UInt32](repeating: neutralFloorColor, count: 256)
 
         self.texture = SKMutableTexture(size: CGSize(width: textureWidth, height: textureHeight))
         self.texture.filteringMode = .nearest
@@ -45,6 +47,11 @@ final class TerritoryTextureRenderer {
         let index = Int(ownerId)
         baseColors[index] = SkinPalette.rgbaLittleEndian(hex: baseHex)
         bevelColors[index] = SkinPalette.rgbaLittleEndian(hex: darkHex)
+        let r = min(255, Int((baseHex >> 16) & 0xFF) + 28)
+        let g = min(255, Int((baseHex >> 8) & 0xFF) + 28)
+        let b = min(255, Int(baseHex & 0xFF) + 28)
+        let sheenHex = UInt32((r << 16) | (g << 8) | b)
+        accentColors[index] = SkinPalette.rgbaLittleEndian(hex: sheenHex)
     }
 
     /// Updates only the modified cells within `dirtyRect` and pushes the updated pixels to `SKMutableTexture`.
@@ -89,21 +96,30 @@ final class TerritoryTextureRenderer {
     }
 
     private func paintCell(gx: Int, gy: Int, owner: UInt8, grid: GridMap) {
+        if owner == GameConfig.neutralOwnerId {
+            paintNeutralCell(gx: gx, gy: gy)
+        } else {
+            paintOwnedCell(gx: gx, gy: gy, owner: owner, grid: grid)
+        }
+    }
+
+    private func paintNeutralCell(gx: Int, gy: Int) {
         let startPx = gx * pixelsPerCell
         let startPy = gy * pixelsPerCell
-
-        if owner == GameConfig.neutralOwnerId {
-            let isGridDot = (gx % 4 == 0) && (gy % 4 == 0)
-            for pyOffset in 0..<pixelsPerCell {
-                let rowStart = (startPy + pyOffset) * textureWidth + startPx
-                for pxOffset in 0..<pixelsPerCell {
-                    let color = (isGridDot && pxOffset == 0 && pyOffset == 0) ? gridDotColor : neutralFloorColor
-                    pixelBuffer[rowStart + pxOffset] = color
-                }
+        for pyOffset in 0..<pixelsPerCell {
+            let rowStart = (startPy + pyOffset) * textureWidth + startPx
+            for pxOffset in 0..<pixelsPerCell {
+                pixelBuffer[rowStart + pxOffset] = neutralFloorColor
             }
-            return
         }
+        if gx.isMultiple(of: 4), gy.isMultiple(of: 4) {
+            pixelBuffer[startPy * textureWidth + startPx] = gridDotColor
+        }
+    }
 
+    private func paintOwnedCell(gx: Int, gy: Int, owner: UInt8, grid: GridMap) {
+        let startPx = gx * pixelsPerCell
+        let startPy = gy * pixelsPerCell
         let ownerIndex = Int(owner)
         let fill = baseColors[ownerIndex]
         let southNeighbor = gy > 0 ? grid.owner(at: gx, gy: gy - 1) : GameConfig.neutralOwnerId
@@ -117,5 +133,14 @@ final class TerritoryTextureRenderer {
                 pixelBuffer[rowStart + pxOffset] = rowColor
             }
         }
+
+        if shouldPaintSheenDot(gx: gx, gy: gy, showBottomBevel: showBottomBevel) {
+            pixelBuffer[(startPy + 1) * textureWidth + startPx] = accentColors[ownerIndex]
+        }
+    }
+
+    private func shouldPaintSheenDot(gx: Int, gy: Int, showBottomBevel: Bool) -> Bool {
+        guard !showBottomBevel, pixelsPerCell > 1 else { return false }
+        return (gx + gy * 2).isMultiple(of: 7) && gy.isMultiple(of: 2)
     }
 }

@@ -71,9 +71,10 @@ final class CollisionTests: XCTestCase {
         XCTAssertEqual(events[0].killerId, defender.id)
     }
 
-    func testCuttingBotTrailEliminatesBotAndClearsItsTerritoryToNeutral() {
+    func testCuttingBotTrailEliminatesBotAndTransfersItsTerritoryToKiller() {
         let engine = GameEngine()
         let victimBot = engine.bots[0]
+        let playerCellsBefore = engine.grid.countCells(for: engine.player.id)
         let botCellsBefore = engine.grid.countCells(for: victimBot.id)
         XCTAssertGreaterThan(botCellsBefore, 0)
 
@@ -91,7 +92,25 @@ final class CollisionTests: XCTestCase {
 
         XCTAssertFalse(victimBot.isAlive)
         XCTAssertEqual(engine.grid.countCells(for: victimBot.id), 0)
+        XCTAssertGreaterThanOrEqual(
+            engine.grid.countCells(for: engine.player.id),
+            playerCellsBefore + botCellsBefore - 1
+        )
         XCTAssertEqual(engine.player.kills, 1)
+    }
+
+    func testTransferTerritoryAddsExactVictimPercentageToKiller() {
+        let grid = GridMap(width: 40, height: 40)
+        grid.initStarterTerritory(ownerId: 1, centerX: 10, centerY: 10, radius: 2) // 25 cells
+        grid.initStarterTerritory(ownerId: 2, centerX: 30, centerY: 30, radius: 4) // 81 cells
+        let beforeKillerPct = grid.percentage(for: 1)
+        let beforeVictimPct = grid.percentage(for: 2)
+
+        let moved = grid.transferTerritory(from: 2, to: 1)
+        XCTAssertEqual(moved, 81)
+        XCTAssertEqual(grid.countCells(for: 2), 0)
+        XCTAssertEqual(grid.countCells(for: 1), 106)
+        XCTAssertEqual(grid.percentage(for: 1), beforeKillerPct + beforeVictimPct, accuracy: 1e-6)
     }
 
     func testBotCuttingPlayerTrailEndsMatchWithEnemyTrailReason() {
